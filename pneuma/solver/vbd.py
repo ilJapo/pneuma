@@ -182,41 +182,52 @@ class VbdBackend:
         m = self.model
         wp.launch(K.predict, self.N, inputs=[self.x, self.v, self.x_prev, self.y, self.pinned, self.pin_pos,
                                               wp.vec3(*m.gravity), h], device=self.device)
-        use_graph = self.cfg.use_cuda_graph and self.device.startswith("cuda")
-        if use_graph:
-            key = (h, iters)
-            if self._graph is None or self._graph_key != key:
-                try:
-                    with wp.ScopedCapture(device=self.device) as cap:
-                        self._iterations(h, iters)
-                    self._graph, self._graph_key = cap.graph, key
-                except Exception as exc:  # pragma: no cover - GPU only
-                    log.warning("CUDA graph capture failed (%s); running without graphs", exc)
-                    self.cfg.use_cuda_graph = False
-                    self._iterations(h, iters)
-                    use_graph = False
-            if use_graph:
-                wp.capture_launch(self._graph)
-        else:
-            self._iterations(h, iters)
+        self._iterations(h, iters)
         wp.launch(K.update_velocity, self.N, inputs=[self.x, self.x_prev, self.v, 1.0 / h,
                                                       math.exp(-self.cfg.air_damping * h)], device=self.device)
 
+    def _frame(self, h, iters, substeps):
+        """All substeps of one step() call. On CUDA the whole frame is one CUDA graph (captured once
+        per (h, iters, substeps, cfg)); the host only syncs once per frame for the chamber volumes."""
+        cfg = self.cfg
+        if not (cfg.use_cuda_graph and self.device.startswith("cuda")):
+            for _ in range(substeps):
+                self._substep(h, iters)
+            return
+        key = (h, iters, substeps, cfg.gas_alpha, cfg.rayleigh_beta, cfg.air_damping, cfg.contact_k, cfg.max_step)
+        if self._graph is None or self._graph_key != key:
+            try:
+                with wp.ScopedCapture(device=self.device) as cap:
+                    for _ in range(substeps):
+                        self._substep(h, iters)
+                self._graph, self._graph_key = cap.graph, key
+            except Exception as exc:  # pragma: no cover - GPU only
+                log.warning("CUDA graph capture failed (%s); running without graphs", exc)
+                cfg.use_cuda_graph = False
+                for _ in range(substeps):
+                    self._substep(h, iters)
+                return
+        wp.capture_launch(self._graph)
+
     def step(self, dt: float | None = None, substeps: int | None = None, iterations: int | None = None) -> StepStats:
-        """Advance by ``dt`` seconds split into ``substeps`` (CONTRACTS C4 / Q9)."""
+        """Advance by ``dt`` seconds split into ``substeps`` (CONTRACTS C4 / Q9).
+
+        The gas network (pumps/valves/leaks) is advanced once per call, explicitly, with the volumes
+        at the start of the call; within the call each chamber keeps its amount of gas and its
+        pressure follows the volume at every iteration. ASSUMPTION: fine at 60 Hz calls because every
+        transfer is clamped to the equalising amount; call step() with a smaller dt for fast valves."""
         tier = self.cfg.tier
         substeps = substeps or tier.substeps
         dt = dt if dt is not None else self.cfg.dt * substeps
         iters = iterations or tier.iterations
         h = dt / substeps
         t0 = time.perf_counter()
-        for _ in range(substeps):
-            if self.C:
-                self.gas.advance(h, self.gas.V)
-                self._upload_gas()
-            self._substep(h, iters)
-            self._volumes()          # also syncs: V is needed by the host-side gas network
-            self.sim_time += h
+        if self.C:
+            self.gas.advance(dt, self.gas.V)
+            self._upload_gas()
+        self._frame(h, iters, substeps)
+        self._volumes()          # single host sync per frame: V feeds the host-side gas network
+        self.sim_time += dt
         wall = (time.perf_counter() - t0) * 1e3
         res = float(self.dx.numpy().max()) if self.N else 0.0
         return StepStats(sim_time=self.sim_time, wall_ms=wall, iterations=iters * substeps, residual=res,
