@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pneuma — inflatable designer (prototype)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js" } }
+</script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">Pneuma <span class="tag">prototype</span></div>
+  <div class="menu">
+    <div class="dropdown">
+      <button id="btn-new" title="New from template">New ▾</button>
+      <div class="dropdown-menu" id="menu-new"></div>
+    </div>
+    <button id="btn-open" title="Open a design JSON">Open</button>
+    <button id="btn-save" title="Save design JSON (Ctrl+S)">Save</button>
+    <span class="sep"></span>
+    <button id="btn-undo" title="Undo (Ctrl+Z)">↶</button>
+    <button id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+    <input type="file" id="file-open" accept=".json,application/json" hidden>
+  </div>
+  <nav id="stepper" aria-label="Pipeline"></nav>
+  <div class="right">
+    <button id="btn-advanced" title="Show advanced shape controls: free 3D spines, cross-sections, tapers, point attachments">Advanced</button>
+    <button id="btn-doctor" title="Environment and backend check">Doctor</button>
+  </div>
+</header>
+
+<aside id="left">
+  <section id="tools" aria-label="Tools"></section>
+  <section class="panel grow">
+    <h2>Objects</h2>
+    <div id="tree"></div>
+  </section>
+</aside>
+
+<main id="views">
+  <section class="view" id="view2d">
+    <div class="view-head">
+      <div class="tabs" id="tabs2d">
+        <button data-tab="plan" class="on">Plan</button>
+        <button data-tab="pattern">Pattern</button>
+      </div>
+      <span class="hint" id="hint2d"></span>
+    </div>
+    <svg id="svg2d" tabindex="0"></svg>
+  </section>
+  <div class="splitter" id="splitter"></div>
+  <section class="view" id="view3d">
+    <div class="view-head">
+      <div class="tabs" id="maps">
+        <button data-map="fabric" class="on" title="Colour by fabric / chamber">Shaded</button>
+        <button data-map="tension" title="Membrane tension map (N/m)">Tension</button>
+        <button data-map="fill" title="Inflation level per chamber">Fill</button>
+      </div>
+      <div class="simctl">
+        <button id="sim-run" title="Run / pause (Space)">▶ Inflate</button>
+        <button id="sim-step" title="Step one frame">Step</button>
+        <button id="sim-reset" title="Deflate and reset">Reset</button>
+      </div>
+    </div>
+    <div id="canvas3d"></div>
+    <div id="legend" hidden></div>
+    <div id="fakebadge" title="The fake backend animates shapes without physics. Real solver: A05/A06.">fake backend · shapes are illustrative</div>
+  </section>
+</main>
+
+<aside id="right">
+  <section class="panel" id="props-panel">
+    <h2 id="props-title">Properties</h2>
+    <div id="props"></div>
+  </section>
+  <section class="panel">
+    <h2>Pneumatic network</h2>
+    <svg id="network"></svg>
+  </section>
+  <section class="panel">
+    <h2>Live</h2>
+    <div id="live"></div>
+  </section>
+</aside>
+
+<footer id="status">
+  <span id="st-backend">backend: fake</span>
+  <span id="st-fps"></span>
+  <span id="st-time"></span>
+  <span id="st-tool"></span>
+  <button id="st-issues" class="issues-btn"></button>
+</footer>
+
+<div id="issues-pop" class="pop" hidden></div>
+<div id="modal" class="modal" hidden><div class="modal-body" id="modal-body"></div></div>
+<div id="toast" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
