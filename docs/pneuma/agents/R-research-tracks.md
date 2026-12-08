@@ -9,7 +9,7 @@
 | R3 | nedo: fine-tuning / training su scene di gonfiaggio | A06 | G3 (solo se debole ma promettente) | L | **sì** |
 | R4 | Gas avanzato e liquidi: tubi 1D R-L, camere con acqua | A04 | G1 | M | no |
 | R5 | Calibrazione su materiali reali | A01, A03 | M3 | M | no (serve hardware fisico: **tuo**) |
-| R6 | Aggiornamento mesh/solver con `gpu.compute` di Blender | A09 | G5 | M | no (serve finestra/GPU) |
+| R6 | Aggiornamento mesh/solver con `gpu.compute` di Blender | A15 (solo se esiste) | G5 | M | no (serve finestra/GPU) |
 | R7 | Visualizzazione del flusso (traccianti, LBM grossolana) | A11 | M3 | S | no |
 
 ---

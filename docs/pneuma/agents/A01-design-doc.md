@@ -13,11 +13,11 @@
 Implementare `pneuma/doc/`: il **modello del progetto** (`Design`, C2) come documento puro Python serializzabile, con validazione azionabile, hash di contenuto per la ricompilazione incrementale, **libreria di preset di tessuto con fonti** e *builder* parametrici di strutture canoniche (palloncino, costa, tenda ad archi, pannello drop-stitch, aquilone LEI base).
 
 ## 2. Perché conta
-È il linguaggio comune fra Blender (A09), compilatore (A02), patterning (A08), test (A13) e manuale (A14). I preset sono ciò che l'utente percepisce come "elasticità": numeri inventati qui = software che mente.
+È il linguaggio comune fra l'app (A09), Blender (A15, opzionale), compilatore (A02), patterning (A08), test (A13) e manuale (A14). I preset sono ciò che l'utente percepisce come "elasticità": numeri inventati qui = software che mente.
 
 ## 3. Proprietà dei file
 Possiedi `pneuma/doc/**` e `tests/pneuma/doc/**`; dati in `pneuma/doc/presets/*.json`. **Non toccare** `contracts.py` (richiesta ad A00 se manca un campo).
-Vincolo: `pneuma.doc` è **numpy-only** (deve importarsi nel Python stock di Blender).
+Vincolo: `pneuma.doc` è **numpy-only** (resta importabile nel Python stock di Blender, per A15).
 
 ## 4. Deliverable
 `pneuma/doc/{model.py, validate.py, io.py, hashing.py, patch.py, builders.py, units.py}` · `pneuma/doc/presets/{fabrics.json, derive.py, SOURCES.md}` · test.
@@ -29,11 +29,11 @@ Vincolo: `pneuma.doc` è **numpy-only** (deve importarsi nel Python stock di Ble
 - [ ] **A01.4** `content_hash` per entità e globale (SHA-256 su JSON canonico) e `diff(a, b) → Patch` classificando le modifiche in *parametriche* (rigidezze, pressioni: nessun re-meshing) vs *topologiche/geometriche* (serve A02).
 - [ ] **A01.5** `units.py`: conversioni (mm↔m, g/m²↔kg/m², N/5cm↔N/m, kPa↔Pa, °C↔K); la UI usa unità comode, il documento solo SI.
 - [ ] **A01.6** **Preset di tessuto**: per ogni tessuto una voce con `source` reale. Procedura: cerca la scheda tecnica/pubblicazione, annota resistenza a trazione (N/5 cm), allungamento a rottura, massa areica, spessore; deriva `K = F/(ε·larghezza)` (rigidezza secante in N/m, inclusa la regione "toe" se dichiarata) con `derive.py` **documentando la formula**; se i dati non si trovano scrivi `TODO(source)` e **non inventare**. Candidati: nylon ripstop 40D PU (aquiloni), poliestere 210D PU, nylon TPU (airbeam/drop-stitch), PVC-su-poliestere (gommoni), Dacron, film metallizzato (palloncini foil), lattice (elastomero). Per il lattice/elastomeri la legge lineare è inadeguata: segnalare il limite.
-- [ ] **A01.7** `builders.py`: `make_balloon(r, …)`, `make_airbeam(L, r, …)`, `make_arch_tent(n_ribs, span, height, …)`, `make_dropstitch_panel(w, l, thickness, …)`, `make_lei_kite(span, chord, tube_d, …)` → `Design` valido; usati da A13 (scene d'oro), A10 (template) e A14 (esempi).
+- [ ] **A01.7** `builders.py`: `make_balloon(r, …)`, `make_airbeam(L, r, …)`, `make_arch_tent(n_ribs, span, height, …)`, `make_dropstitch_panel(w, l, thickness, …)`, `make_lei_kite(span, chord, tube_d, …)`, **`make_multichamber_flaps(n, radius, length, flap_width, …)`** (caso guida U7: coste/camere affiancate collegate da lembi di tessuto) → `Design` valido; usati da A13 (scene d'oro), A10 (template) e A14 (esempi).
 - [ ] **A01.8** Test, documentazione di modulo (`docs/pneuma/doc-model.md` breve, in inglese, per l'utente sviluppatore).
 
 ## 6. Interfacce
-Produci: `Design` + `validate` + `diff` + builder + preset. Consumi: `contracts.py`. Chi ti usa: A02 (compilazione), A09 (costruisce `Design` dalla scena), A13/A14 (builder). Fino a G0 lavora con tipi locali minimi.
+Produci: `Design` + `validate` + `diff` + builder + preset. Consumi: `contracts.py`. Chi ti usa: A02 (compilazione), A09 (progetto e comandi), A15 (costruisce `Design` dalla scena di Blender), A13/A14 (builder). Fino a G0 lavora con tipi locali minimi.
 
 ## 7. Test di accettazione
 | ID | Verifica |
@@ -52,7 +52,7 @@ Produci: `Design` + `validate` + `diff` + builder + preset. Consumi: `contracts.
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A01 Design Doc** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A01 Design Doc** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5, docs/pneuma/CONTRACTS.md (C1, C2, C9), docs/pneuma/agents/A01-design-doc.md e docs/pneuma/RESEARCH.md §7.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi docs/pneuma/requests/A01-to-A00-<slug>.md e prosegui con un adattatore locale; (3) test insieme al codice; (4) commit piccoli "A01: <messaggio>" sul branch pneuma/A01-doc; (5) nessuna costante fisica o di materiale senza fonte: TODO(source) — mai inventare numeri di tessuto; (6) non fingere risultati; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log e riassumi deviazioni e numeri misurati.
 Primi passi: A01.1–A01.3, poi i builder (A01.7) perché sbloccano gli altri agenti; i preset (A01.6) richiedono ricerca web e possono procedere in parallelo.

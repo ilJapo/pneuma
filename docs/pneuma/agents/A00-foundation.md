@@ -24,13 +24,13 @@ Possiedi: `pneuma/__init__.py`, `pneuma/contracts.py`, `pneuma/frames.py`, `pneu
 2. `pneuma/frames.py`, `pneuma/errors.py` (`PneumaError(code)`, registro dei codici, logger `pneuma.<modulo>`).
 3. Sotto-pacchetti vuoti con `__init__.py`: `doc/ mesh/ energy/ gas/ solver/ service/ aero/ design/ testing/` + `py.typed`.
 4. `FakeBackend` (`pneuma/solver/fake.py`) e `pneuma/testing/conformance.py`.
-5. `tools/pneuma/bootstrap_env.sh` (da PLAN §8.3, idempotente), `run_all_tests.sh`, `build_extension.py` (stub che costruisce lo zip come in `README.md`: `cd pneuma_blender && zip -r ../dist/pneuma.zip . -x '*__pycache__*'`).
-6. `.github/workflows/pneuma.yml` (ubuntu-latest: bootstrap → pytest unit+scenari → test bpy headless → `python tests/run_tests.py`); nessun job GPU.
+5. `tools/pneuma/bootstrap_env.sh` (da PLAN §8.3, idempotente), `run_all_tests.sh`, `build_extension.py` (stub per A15: costruisce lo zip come in `README.md`: `cd pneuma_blender && zip -r ../dist/pneuma.zip . -x '*__pycache__*'`).
+6. `.github/workflows/pneuma.yml` (ubuntu-latest: bootstrap → pytest unit+scenari → test dell'app headless; job separato e facoltativo con `bpy` per `python tests/run_tests.py`); nessun job GPU.
 7. `docs/pneuma/adr/0001-contracts-v1.md`: elenco delle differenze rispetto a v0.1 e decisioni prese sulle **domande aperte** (CONTRACTS.md, ultima sezione).
 8. `docs/pneuma/adr/TEMPLATE.md` e `docs/pneuma/requests/TEMPLATE.md`.
 
 ## 5. Task
-- [ ] **A00.1** Rileggi CONTRACTS.md riga per riga; chiudi le **domande aperte Q1–Q9** (sezione finale di CONTRACTS.md) con una decisione scritta e motivata; correggi incoerenze interne.
+- [ ] **A00.1** Rileggi CONTRACTS.md riga per riga; chiudi le **domande aperte Q1–Q10** (sezione finale di CONTRACTS.md) con una decisione scritta e motivata; correggi incoerenze interne.
 - [ ] **A00.2** Definisci i tipi mancanti: `EdgeRef VertexRef EntityRef BodyRef Transform3D WindSpec Event Gas Issue Caps StateSnapshot Controls Weld`.
 - [ ] **A00.3** Scrivi `contracts.py` con docstring sulle unità (SI) e sugli assi; niente logica fisica. Genera `docs/pneuma/contracts.schema.json` (JSON Schema del `Design`) con uno script in `tools/pneuma/`.
 - [ ] **A00.4** `frames.py`: `to_solver/from_solver` su vettori, array `(N,3)` e matrici 3×3 (rotazione propria, det = +1); test di andata-e-ritorno.
@@ -62,10 +62,10 @@ Produci: `pneuma.contracts` (tutto), `pneuma.frames`, `pneuma.errors`, `FakeBack
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A00 Foundation** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A00 Foundation** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5, docs/pneuma/CONTRACTS.md (incluse le domande aperte in fondo), docs/pneuma/agents/A00-foundation.md e docs/pneuma/RESEARCH.md §8–§10.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first; (3) test insieme al codice; (4) commit piccoli "A00: <messaggio>" sul branch pneuma/A00-foundation; (5) nessuna costante fisica o di materiale senza fonte: TODO(source); (6) non fingere risultati: se un test non passa, riportalo; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log in fondo al brief e riassumi deviazioni e numeri misurati.
-Primi passi: A00.1 (chiudi Q1–Q9), poi A00.2–A00.3. Non implementare fisica. Fermati al gate G0 e chiedi la revisione umana.
+Primi passi: A00.1 (chiudi Q1–Q10), poi A00.2–A00.3. Non implementare fisica. Fermati al gate G0 e chiedi la revisione umana.
 ```
 
 ## 10. Log (da compilare)

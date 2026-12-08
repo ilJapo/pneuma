@@ -107,7 +107,7 @@ Fonti: [Surface-Only Liquids](https://www.cs.columbia.edu/cg/surfaceliquids) · 
 | Membrane tese: pipeline | form-finding → analisi non lineare → patterning (**cutting pattern**) → appiattimento + **compensazione** (ordito/trama, linee di bordo); Dlubal: orientamento libero ordito/trama, valori di compensazione — [RF-CUTTING PATTERN](https://dlubal.com/en/products/older-products/rfem-add-on-modules/tensile-membrane-structures/rf-cutting-pattern); Rhino+Kangaroo (sistema a particelle-molle) — [tesi TU Delft](https://repository.tudelft.nl/file/File_0bca1016-e1b9-4b95-a429-3e222ebb771f); [framework computazionale](https://repositorio.usp.br/directbitstream/a1810bd6-7649-408e-abfa-7e4a6b9aa732/A_computational_framework_for_the_design_of_tensile_structures.pdf) | [S] |
 | Software commerciale per tende ad aste gonfiabili / airbeam | **non trovato** nelle ricerche | [S] (assenza) |
 
-## 8. Piattaforma Blender
+## 8. Piattaforma Blender (rilevante solo per A15, il front-end opzionale)
 
 | Fatto | Etichetta |
 |---|---|

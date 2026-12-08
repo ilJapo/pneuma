@@ -1,8 +1,10 @@
 # Pneuma — piano multi-agente per modellare strutture gonfiabili (coste gonfiabili + tessuto)
 
-> **Stato:** bozza v0.1 da approvare · **Data:** 2026-12-07 · **Branch di integrazione:** `claude/inflatable-structures-modeling-xbbu0f`
-> **Nome in codice:** *Pneuma* (provvisorio: pacchetto `pneuma`, add-on `pneuma_blender`; si cambia con un find-and-replace)
+> **Stato:** bozza v0.2 (app standalone) da approvare · **Data:** 2026-12-08 · **Branch di integrazione:** `claude/inflatable-structures-modeling-xbbu0f`
+> **Nome in codice:** *Pneuma* (provvisorio: pacchetto `pneuma`, app `pneuma_app`, front-end Blender opzionale `pneuma_blender`; si cambia con un find-and-replace)
 > **Lingua:** piano in italiano; codice, UI e manuale utente in inglese (come `README.md` e `docs/MANUAL.md` del repo) — vedi decisione D5.
+>
+> **v0.2 (2026-12-08) — risposte dell'utente:** D1 = Linux (Omarchy) + NVIDIA · D2 = progettare e simulare strutture complesse fatte di **più camere d'aria collegate da lembi di tessuto** · D7 = host sbloccati dall'utente · **il software può essere standalone: non serve la compatibilità con Blender in tempo reale.** Cosa cambia: l'app è **standalone e in-process** (A09–A12 ridefiniti), Blender diventa un **front-end opzionale** (A15, onda 5, D9), il caso guida è **U7**, il toolkit UI si sceglie con lo spike **A10.S0** (D8). Invariati: nucleo fisico (A01–A08), contratti, gate di fisica G1–G4, G6.
 
 ---
 
@@ -19,11 +21,11 @@ File della cartella `docs/pneuma/`:
 - `PLAN.md` — questo file: visione, architettura, ondate di lavoro, gate, rischi.
 - `CONTRACTS.md` — contratti condivisi tra agenti (unità, assi, array del modello, API del solver, nomi dei canali).
 - `RESEARCH.md` — ricerca con fonti, formule verificate numericamente, elenco di ciò che **non** ho potuto verificare.
-- `agents/A00…A14-*.md` — un brief autosufficiente per ogni sub-agent; `agents/R-research-tracks.md` — filoni di ricerca opzionali.
+- `agents/A00…A15-*.md` — un brief autosufficiente per ogni sub-agent; `agents/R-research-tracks.md` — filoni di ricerca opzionali.
 - `research/` — script usati in pianificazione e riutilizzabili dagli agenti (`verify_formulas.py`, `warp_cpu_bench.py`, `env_probe.sh`).
 - `adr/` e `requests/` — decisioni architetturali e richieste di cambio contratto (all'inizio vuote).
 
-**Convenzione delle sigle:** agenti `A00…A14` · gate `G0…G7` (una cifra) · scene d'oro `G01…G12` (due cifre) · decisioni per te `D1…D7` · domande aperte sui contratti `Q1…Q9` (in fondo a `CONTRACTS.md`) · filoni di ricerca `R1…R7` · casi d'uso `U1…U6` · milestone `M0…M5`.
+**Convenzione delle sigle:** agenti `A00…A15` · gate `G0…G7` (una cifra) · scene d'oro `G01…G12` (due cifre) · decisioni per te `D1…D9` · domande aperte sui contratti `Q1…Q10` (in fondo a `CONTRACTS.md`) · filoni di ricerca `R1…R7` · casi d'uso `U1…U6` · milestone `M0…M5`.
 
 ---
 
@@ -45,25 +47,26 @@ File della cartella `docs/pneuma/`:
 ## 2. Il prodotto
 
 ### 2.1 In una riga
-Un add-on per Blender che permette di **progettare, gonfiare e simulare in tempo reale** strutture fatte di **coste gonfiabili (tubi/airbeam) + tessuto teso**, controllando **forma** ed **elasticità**, con un flusso di lavoro e un'interfaccia ispirati ai software per tessile (pattern 2D ↔ 3D, preset di tessuto, mappe di tensione) e collegato a **Live Nodes** per il controllo dal vivo (MIDI/OSC/audio).
+Un'applicazione **standalone** (Python + Warp/CUDA; Blender è solo un front-end opzionale, A15) che permette di **progettare, gonfiare e simulare** (interattivo, non necessariamente in tempo reale) strutture fatte di **più camere/coste gonfiabili collegate da lembi di tessuto teso**, controllando **forma** ed **elasticità**, con un flusso di lavoro e un'interfaccia ispirati ai software per tessile (pattern 2D ↔ 3D, preset di tessuto, mappe di tensione). Il controllo dal vivo (OSC/MIDI) è opzionale.
 
 ### 2.2 Casi d'uso guida (servono da test d'integrazione)
 
 | ID | Caso | Che cosa esercita |
 |---|---|---|
+| **U7** | **Struttura complessa a più camere collegate da lembi di tessuto** (**caso guida**, D2): reti di camere, lembi fra camere, gonfiaggio sequenziale | reti pneumatiche, lembi cuciti a coste diverse, forma ed elasticità, mappa di tensione dei lembi |
 | U1 | Tenda ad archi: 3–6 coste gonfiabili + teli + tiranti | coste, cuciture, ancoraggi, camere con valvola, mappa di tensione |
 | U2 | Ala/aquilone LEI (tubo d'attacco + puntoni + canopy) in vento | aero VSM, deformazione sotto carico, validazione su letteratura |
 | U3 | Arco/porta gonfiabile da evento (gonfiaggio sequenziale) | rete pneumatica (pompa→valvole→camere), gonfiaggio da pieghe |
 | U4 | Materasso/pannello drop-stitch (due strati + tiranti interni) | saldature, tether interni, camere piatte |
 | U5 | Scultura/costume gonfiabile su avatar animato | collisioni, attacchi al corpo, pressione |
-| U6 | Performance live: pressione e vento pilotati da MIDI/OSC | bridge Live Nodes, latenza, controlli CHOP |
+| U6 | Performance live: pressione e vento pilotati da MIDI/OSC (priorità bassa, D2) | A12 (OSC/MIDI diretti), latenza; Live Nodes solo con A15 |
 
 ### 2.3 Controllo di forma ed elasticità
 
 | Leva | Parametri | Effetto fisico | Dove si controlla |
 |---|---|---|---|
-| **Forma** | pressione/volume target per camera | carico normale ∝ ∂V/∂x | pannello Camere, CHOP `chamber.<n>.target` |
-| | spina, raggio r(s), sezione delle coste | geometria del tubo | curva Blender (raggio per punto) |
+| **Forma** | pressione/volume target per camera | carico normale ∝ ∂V/∂x | pannello Camere, controllo `chamber.<n>.target` (UI, OSC/MIDI) |
+| | spina, raggio r(s), sezione delle coste | geometria del tubo | strumento Airbeam (spina con raggio per punto) / JSON |
 | | contorno dei pannelli, direzione ordito/trama, "ease" delle cuciture | lunghezze a riposo → forma gonfiata | editor pattern 2D |
 | | tiranti, ancoraggi, pin, collider | vincoli geometrici | strumenti 3D |
 | | forma bersaglio (fitting) | ottimizzazione di pressioni/pattern (A08) | pannello "Target" |
@@ -107,7 +110,7 @@ Ho interpretato "di frontiera" sia come *all'avanguardia* sia come *di contorno 
 
 ### 3.4 UI: cosa prendiamo dai software tessili/membrane (dettaglio in `RESEARCH.md §7`)
 
-| Fonte | Idea | Adattamento in Blender |
+| Fonte | Idea | Adattamento in Pneuma |
 |---|---|---|
 | CLO3D / Marvelous Designer | finestra 2D pattern ↔ 3D sincronizzate; editor "Physical Property" (stretch weft/warp, shear, bending weft/warp/bias, buckling ratio/stiffness, damping, density, friction) con preset; `Simulate`; pin/tack/strengthen; mappe **Stress (kPa)**, **Strain (%)** con scala Globale o relativa al tessuto, **Fit**, **Pressure** | pannello Tessuto con preset; editor pattern 2D; strumenti di trascinamento in sim; mappe in overlay |
 | CLO "Pressure" | per-pattern, ±1 minimo, nessun gas né flusso | noi: camere a gas vero con volume, flusso e valvole |
@@ -115,7 +118,7 @@ Ho interpretato "di frontiera" sia come *all'avanguardia* sia come *di contorno 
 | Skouras et al., SIGGRAPH 2014 | disegni la rete di cuciture sul 3D, il sistema ottimizza i pannelli piani (tension field theory) | A08: seam sketching + pattern inverso |
 | Kite design (SurfPlan) + TU Delft VSM | pianta + profili delle centine + diametri di tubo/puntoni; export dei profili | editor profili/sezioni delle coste, anteprima aero |
 | Pepakura / unfold | taglio degli spigoli + mappa di distorsione | strumento "Flatten" con mappa di distorsione |
-| Grasshopper/Kangaroo | grafo parametrico + slider live | Live Nodes (A12) |
+| Grasshopper/Kangaroo | grafo parametrico + slider live | design-as-code (script/JSON) + slider nella UI; Live Nodes solo con A15 |
 
 ---
 
@@ -127,59 +130,61 @@ Ho interpretato "di frontiera" sia come *all'avanguardia* sia come *di contorno 
 3. **Un'energia, molti ottimizzatori:** ogni termine fisico espone valore + gradiente (+ blocco 3×3 per VBD); VBD e nedo sono intercambiabili sullo stesso gradiente.
 4. **Boundary-only:** il fluido vive sulla superficie della struttura o in camere 0D.
 5. **Tre tier di qualità** (Draft/Interactive/Reference) invece di un solo compromesso.
-6. **Out-of-process per ciò che è pesante** (CUDA, torch): crash isolation e possibilità di GPU remota.
+6. **In-process di default, out-of-process quando serve** (crash CUDA, ambiente Python pinnato di nedo, GPU remota).
 7. **FakeBackend** (A00): UI e bridge si sviluppano in parallelo alla fisica.
-8. **Nucleo numpy-only dove serve a Blender:** `pneuma.contracts`, `pneuma.frames` e `pneuma.doc` importano solo `numpy` (girano nel Python stock di Blender); `scipy`, `warp`, `torch` vivono nel worker (o in dipendenze opzionali installate come in `livenodes/core/deps.py`). La compilazione `Design → SimModel` (A02) gira nel worker (decisione proposta Q7, da confermare a G0).
+8. **Nucleo senza UI e senza Blender:** `pneuma/` non importa `bpy` né toolkit grafici. `pneuma.contracts`, `pneuma.frames` e `pneuma.doc` restano **numpy-only** per poter girare anche nel Python stock di Blender (A15, opzionale); il resto usa `scipy`/`warp`/`torch` nell'ambiente dell'app. `Design → SimModel` (A02) gira in-process nell'app (Q7).
+9. **Design-as-code prima della UI:** ogni progetto è un `Design` (JSON/script) e la UI è un client dei comandi di `Session` (A09), come CLI, test e A15.
 
 ### 4.2 Componenti
 
 ```
-┌──────────────────────────── Blender (processo principale) ────────────────────────────┐
-│  pneuma_blender  (A09 core · A10 UI/workflow · A11 viz)                                │
-│   oggetti Blender (pannelli, curve-coste, empty valvole) ──compila──► Design (A01)     │
-│   mesh viva ◄── posizioni (shared memory) ◄───────────────┐                            │
-│  livenodes (A12: nodi Pneuma) ◄─ CHOP controlli/telemetria ┘ (rendezvous: driver_namespace)
-└──────────────────────────────────┬────────────────────────────────────────────────────┘
-                                   │  Design ──A02 compile──► SimModel (array)
-                         PSP (shared memory + socket locale/LAN)
-┌──────────────────────────────────▼─── Worker di simulazione (A05; Python+Warp[+torch+triton]) ──┐
-│ per ogni frame:                                                                                 │
-│  1. Aero (A07): vento + posizioni/velocità ──► forze per vertice  f_aero        [solo superficie]│
-│  2. Gas (A04): rete camere (flussi, n_c, T_c) ──► quantità di gas del passo      [0D]            │
-│  3. Struttura (backward Euler, K iterazioni): minimizza                                         │
-│       E = E_inerzia + E_membrana(A03) + E_flessione + E_cuciture + E_tether                      │
-│           + Σ_c E_gas(V_c(x)) + p_atm·V − f_aero·x + E_contatto                                  │
-│       ottimizzatore = VBD classico (A05)  |  nedo neurale (A06)    ← stesso gradiente            │
-│  4. Aggiorna p_c = n_c R T_c / V_c(x'), strain/stress per faccia, telemetria                     │
-└─────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌────────────────── pneuma_app (un processo locale: Linux + NVIDIA, o solo CPU) ──────────────────┐
+│ UI (A10) + viste (A11) ◄── frame: posizioni, mappe, telemetria ──┐   progetto `.pneuma` (A09)   │
+│   editor 2D · vista 3D · pannelli · rete pneumatica · mappe      │   Design (A01) + risultati   │
+│        │ comandi JSON                                            │                              │
+│        ▼                                                         │                              │
+│ Session (A09): Design ─A02 compile→ SimModel → SolverBackend  ───┘   (in-process di default)    │
+│  per frame: 1. Aero (A07) → f_aero [solo superficie]   2. Gas (A04) → rete di camere [0D]       │
+│             3. Struttura (backward Euler, K iter): VBD (A05) | nedo (A06)  ← stesso gradiente   │
+│             4. p_c = nRT/V(x'), strain/tensioni per faccia, telemetria                          │
+│ Live (A12): OSC/MIDI → controlli C6        CLI headless (A05b): python -m pneuma run …          │
+└───────────────┬──────────────────────────────────────────────────────┬──────────────────────────┘
+   PSP (opzionale): memoria condivisa/socket                          export OBJ/glTF/USD
+┌───────────────▼──────────────┐                     ┌─────────────────▼────────────────────────────┐
+│ Worker isolato o remoto (GPU)│                     │ Front-end Blender OPZIONALE (A15): binding   │
+│ stesso codice, altro processo│                     │ scena↔Design, Live Nodes, render, animazione │
+└──────────────────────────────┘                     └──────────────────────────────────────────────┘
 ```
+Energia minimizzata per passo: `E = E_inerzia + E_membrana(A03) + E_flessione + E_cuciture + E_tether + Σ_c E_gas(V_c(x)) + p_atm·V − f_aero·x + E_contatto`.
 
 ### 4.3 Pipeline per frame (60 Hz → 2–5 sotto-passi)
-`controlli (latest-wins) → aero → rete gas → [sotto-passi: predizione adaptive → K iterazioni → troncamento collisioni] → pressioni/telemetria → scrittura in shared memory → Blender legge l'ultimo frame completo`. Se il worker è più lento, Blender mostra l'ultimo frame (mai blocca la UI).
+`controlli (latest-wins) → aero → rete gas → [sotto-passi: predizione adaptive → K iterazioni → troncamento collisioni] → pressioni/telemetria → frame pubblicato (memoria condivisa se il backend è in un altro processo) → la UI legge l'ultimo frame completo`. Se il backend è più lento, la UI mostra l'ultimo frame (non si blocca mai).
 
-### 4.4 Processo, portabilità, ambienti
+### 4.4 Backend, processi e ambienti
 
 | Backend | Dove gira | Quando |
 |---|---|---|
 | `fake` | in-process | sviluppo UI, demo senza fisica |
-| `vbd-warp-cpu` | in-process o worker | **fallback universale** (Mac/Win/Linux); Draft fino a ~3k vertici (misurato: gradiente 22,5k vertici ≈ 0,9–3 ms/valutazione) |
-| `vbd-warp-cuda` | worker (o in-process) | NVIDIA, tier Interactive |
-| `nedo-cuda` | **solo worker** (env Python 3.12+, torch, triton, CUDA 12; Linux) | NVIDIA Linux; locale o **remoto via LAN** (utile se lavori da Mac) |
-| `blender-gpu-compute` (R6, ricerca) | in-process | portabile (Metal/Vulkan/OpenGL) — da valutare: `gpu.compute.dispatch` esiste, i buffer di storage da Python **non sono documentati** |
+| `vbd-warp-cpu` | in-process | **fallback universale** (CI, container, macchine senza GPU); Draft fino a ~3k vertici (misurato: gradiente 22,5k vertici ≈ 0,9–3 ms/valutazione) |
+| `vbd-warp-cuda` | in-process (default) o worker | NVIDIA, tier Interactive |
+| `nedo-cuda` | in-process **se** l'ambiente dell'app è quello di nedo (Python/torch/triton pinnati, CUDA 12, Linux); altrimenti worker | la tua macchina Linux+NVIDIA (D1); GPU remota via LAN se serve |
+| `blender-gpu-compute` (R6, ricerca) | solo A15 | da valutare: `gpu.compute.dispatch` esiste, i buffer di storage da Python **non sono documentati** |
 
-Perché un worker: torch/triton non si possono distribuire come wheel in un'estensione Blender (wheel "non modificati", per piattaforma), il Python di Blender 5.1+ è 3.13, e un crash CUDA non deve abbattere Blender. L'installazione segue il pattern già presente in `livenodes/core/deps.py` (pip in cartella utente) più un campo "percorso Python del worker".
+Essendo l'app standalone, torch/Warp/triton vivono nello stesso ambiente Python dell'app: **nessun vincolo di wheel di Blender**. Il **worker** (PSP, A05b) resta per tre motivi: isolare i crash CUDA, usare l'ambiente pinnato di nedo se è diverso da quello dell'app, GPU remota; e per A15 (il Python di Blender 5.1+ è 3.13, senza scipy/warp/torch). `doctor` (A09) sceglie il backend.
 
 ### 4.5 Layout del repo
 
 ```
-pneuma/                  nucleo (A00–A08)        tests/pneuma/        test (A13 + ogni agente)
+pneuma/                  nucleo senza UI (A00–A08)        tests/pneuma/        test (A13 + ogni agente)
   doc/ mesh/ energy/ gas/ solver/ (+solver/nedo/) service/ aero/ design/ testing/
-pneuma_blender/          estensione Blender (A09–A11)   (+ bridge opzionale con livenodes: A12 in livenodes/nodes/pneuma.py)
+pneuma_app/              applicazione standalone (A09 core · A10 ui · A11 viz · A12 live)
+  session/ commands/ project/ prefs/ doctor/ export/ ui/ viz/ live/
+pneuma_blender/          front-end Blender OPZIONALE (A15) — fuori dal cammino critico
 third_party/nedo/        copia vendorizzata Apache-2.0 + NOTICE + PATCHES.md (A06)
 docs/pneuma/             questo piano, ADR, manuale (A14)
-tools/pneuma/            bootstrap_env.sh, run_all_tests.sh, build_extension.py
+tools/pneuma/            bootstrap_env.sh, run_all_tests.sh, build_extension.py (A15), bench/
 ```
-`livenodes/` resta intatto tranne un file di nodi aggiunto da A12.
+`livenodes/` resta intatto tranne un file di nodi aggiunto da A15 (parte B).
 
 ### 4.6 Tier di qualità (obiettivi **da validare**, non risultati)
 
@@ -204,8 +209,8 @@ tools/pneuma/            bootstrap_env.sh, run_all_tests.sh, build_extension.py
 | Contatti/auto-collisione | collider analitici | DAT (da nedo), penalty a hash | — | gonfiaggio da pieghe (U3) |
 | Visualizzazione flusso | traccianti su potenziale | LBM grossolana | opz. | non influenza la struttura |
 
-### 4.8 Integrazione con Live Nodes
-Live Nodes (add-on Python, GPL-3.0-or-later, 89 nodi, motore a timer, override dei parametri per nome di canale) resta separato. **Rendezvous** tramite `bpy.app.driver_namespace["pneuma_sessions"]` con API duck-typed (`set_controls(dict)`, `telemetry() → dict`), così non ci sono import fragili tra estensioni. A12 aggiunge nodi (`Pneuma Sim`, `Chamber CHOP`, `Wind CHOP`, nodi pneumatici) in `livenodes/nodes/pneuma.py`.
+### 4.8 Controllo live e Live Nodes
+L'app riceve **OSC/MIDI direttamente** (A12, `pneuma_app/live/`): messaggi → controlli C6 (`chamber.<n>.target`, `wind.speed`, `fabric.<n>.stiff`…), telemetria in uscita via OSC. **Live Nodes** (add-on esistente del repo, GPL-3.0-or-later, 89 nodi, motore a timer) si collega solo tramite A15 (parte B): rendezvous in `bpy.app.driver_namespace["pneuma_sessions"]` con API duck-typed (`set_controls(dict)`, `telemetry() → dict`, `names()`), senza import fra estensioni.
 
 ---
 
@@ -213,10 +218,10 @@ Live Nodes (add-on Python, GPL-3.0-or-later, 89 nodi, motore a timer, override d
 
 | ID | Contratto | In una riga |
 |---|---|---|
-| C1 | Unità e assi | SI; solver **Y-up** (come nedo), Blender **Z-up**: conversione `(x,y,z)→(x,z,−y)` solo ai confini |
+| C1 | Unità e assi | SI; solver **Y-up** (come nedo), Design **Z-up** (come Blender e la maggior parte dei CAD): conversione `(x,y,z)→(x,z,−y)` solo ai confini |
 | C2 | Design (schema) | Fabric, Panel, Seam/Weld, Rib, Chamber, Port/Valve/Pump/Leak, Tether, Anchor, Collider, Scenario |
 | C3 | SimModel | array float32/int32 (SoA): rest2d, x0, facce, ordito per faccia, cuciture `(i,j,k)+r`, incidenza camera–faccia con segno, colori VBD |
-| C4 | SolverBackend + PSP | `load/reset/set_controls/step/read/close` + protocollo shared-memory/socket versionato |
+| C4 | SolverBackend + PSP | `load/reset/set_controls/step/read/close` + protocollo shared-memory/socket versionato (PSP, trasporto opzionale) |
 | C5 | EnergyTerm | `value`, `grad_scatter`, `vertex_terms(g,H3x3)` + test a differenze finite obbligatorio |
 | C6 | Controlli/telemetria | nomi puntati usabili come canali CHOP (`chamber.<n>.target`, `wind.speed`, …) |
 | C7 | Scene d'oro | registro G01–G12 con soluzioni analitiche e tolleranze per tier |
@@ -239,18 +244,19 @@ Testo completo e firme in `CONTRACTS.md`.
 | A04 | Gas & Chambers | volume/pressione, rete camere-valvole-pompe | 1 | M | A00 | no |
 | A05 | Solver & Service | VBD Warp CPU/CUDA, collider, worker + PSP, CLI | 2 | XL | A02 A03 A04 | opz. |
 | A06 | NEDO Backend | adattatore, benchmark, **gate G3**, (fine-tuning) | 1 (spike) → 3 | L | A05 (spike: nessuna) | **sì** |
-| A07 | Aero | vento, Newtoniano, VSM, BEM | 2 | L | A00 (API A05) | opz. |
+| A07 | Aero | vento e Newtoniano (W2); VSM e BEM dopo M2 (D2) | 2–3 | L | A00 (API A05) | opz. |
 | A08 | Patterning & Inverse | appiattimento, compensazione, export DXF/SVG/PDF, design inverso | 3 | L | A02 A03 A05 | no |
-| A09 | Blender Core | estensione, binding scena↔Design, loop di sim, gestione worker | 1 | L | A00 | no |
-| A10 | UI Workflow | workspace stile CLO, strumenti, pannelli, pipeline stepper | 2–3 | XL | A09 (Fake) | no |
-| A11 | Visualization | mappe strain/stress/pressione, overlay, legende | 2–3 | M | A09 | no |
-| A12 | Live Nodes Bridge | nodi che pilotano/leggono la sim, nodi pneumatici | 3 | M | A09 A04 | no |
+| A09 | App Core | app standalone: `Session`, comandi, file di progetto, selezione backend, export | 1 | L | A00 | no |
+| A10 | UI Workflow | UI stile software tessile (2D↔3D, camere + lembi, mappe); **S0**: spike del toolkit (D8) | 2–3 | XL | A09 (Fake) | no |
+| A11 | Visualization | mappe strain/tensione/pressione, overlay, legende (dati neutri per la UI) | 2–3 | M | A09 | no |
+| A12 | Live Control | OSC/MIDI diretti → controlli C6, timeline, telemetria in uscita (priorità bassa) | 3 | S | A09 A04 | no |
 | A13 | QA · CI · Bench | scene d'oro, benchmark, CI, runbook | 1→continuo | M | A00 | no |
 | A14 | Docs & Demos | manuale, esempi, preset, script video | 4 | M | tutti | no |
+| A15 | Blender Front-end (opzionale) | add-on Blender, binding scena↔Design, ponte Live Nodes (D9) | 5 | L | A09 A05b A12 | no |
 
 Taglie: **S** ≈ 1 sessione, **M** 2–3, **L** 3–5, **XL** 5–8 sessioni-agente (stime grezze).
 
-A05 è XL: conviene eseguirlo come due sessioni parallele, **A05a** (`pneuma/solver/**`) e **A05b** (`pneuma/service/**`), già separate dalla proprietà dei file. A10 si divide in v0 (su `FakeBackend`, ondata 2) e v1 (con la fisica reale, ondata 3).
+A05 è XL: conviene eseguirlo come due sessioni parallele, **A05a** (`pneuma/solver/**`) e **A05b** (`pneuma/service/**`), già separate dalla proprietà dei file. A10 inizia con lo spike **S0** del toolkit (decisione D8), poi v0 (su `FakeBackend`, ondata 2) e v1 (con la fisica reale, ondata 3).
 
 ### 6.2 Dipendenze e ondate
 
@@ -258,11 +264,12 @@ A05 è XL: conviene eseguirlo come due sessioni parallele, **A05a** (`pneuma/sol
 W0:  A00 ─────────────────────────────────────────────────────────────┐ (G0)
 W1:  A01  A02  A03  A04  A09  A13        A06-spike(S1, su GPU) ──────┤
        └────┴────┴────┘     │                                          │
-W2:        A05 ◄────────────┘  A07 (su API A05)   A10-v0, A11-v0 (su FakeBackend)
+W2:        A05 ◄────────────┘  A07 (su API A05)   A10-S0 poi A10-v0, A11-v0 (su FakeBackend)
 W3:  A06 (G3) · A08 · A12 · A10-v1 · A11-v1
 W4:  A14 · integrazione · filoni R
+W5:  A15 (front-end Blender: opzionale, solo se D9)
 ```
-Cammino critico: **A00 → (A02, A03, A04) → A05 → A10/A09 → demo M2**. A09/A10/A11/A12 non aspettano la fisica grazie al `FakeBackend`.
+Cammino critico: **A00 → (A02, A03, A04) → A05 → A10 → demo M2 (caso U7)**. A09/A10/A11/A12 non aspettano la fisica grazie al `FakeBackend`.
 
 ### 6.3 Proprietà dei file (evita conflitti di merge)
 
@@ -277,10 +284,11 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10/A09 → demo M2**. A0
 | `pneuma/solver/nedo/**`, `third_party/nedo/**`, `tools/pneuma/make_nedo_env.sh`, `docs/pneuma/research/nedo_*.md` | A06 | |
 | `pneuma/aero/**` | A07 | |
 | `pneuma/design/**` | A08 | |
-| `pneuma_blender/{__init__.py,prefs,bind,runtime}/**`, `pneuma_blender/blender_manifest.toml` | A09 | |
-| `pneuma_blender/{ops,ui,workspace}/**` | A10 | |
-| `pneuma_blender/viz/**` | A11 | |
-| `livenodes/nodes/pneuma.py`, `tests/pneuma/livenodes_bridge.py`; ammessi: 2 righe in `livenodes/__init__.py` (import + `NODE_MODULES`), `docs/NODES.md` rigenerato e, se serve, una voce in `livenodes/examples.py` | A12 | **unico** agente che tocca `livenodes/`; `dist/livenodes.zip` non si ricostruisce senza chiedere |
+| `pneuma_app/{__init__,__main__}.py`, `pneuma_app/{session,commands,project,prefs,doctor,export}/**`, `tests/pneuma/app/**` | A09 | |
+| `pneuma_app/ui/**`, `tests/pneuma/ui/**`, `docs/pneuma/adr/0002-ui-toolkit.md` | A10 | |
+| `pneuma_app/viz/**`, `tests/pneuma/viz/**` | A11 | |
+| `pneuma_app/live/**`, `tests/pneuma/live/**` | A12 | |
+| `pneuma_blender/**` (incl. `blender_manifest.toml`), `livenodes/nodes/pneuma.py`, `tests/pneuma/{blender/**,livenodes_bridge.py}`; ammessi: 2 righe in `livenodes/__init__.py` (import + `NODE_MODULES`), `docs/NODES.md` rigenerato e, se serve, una voce in `livenodes/examples.py` | A15 | **unico** agente che tocca `livenodes/`; `dist/livenodes.zip` non si ricostruisce senza chiedere |
 | `pneuma/testing/**` (tranne lo scheletro di `conformance.py`: A00), `tests/pneuma/golden/**`, `tools/pneuma/bench/**`, `docs/pneuma/{GOLDEN.md,GPU_RUNBOOK.md,reports/**,reviews/**}` | A13 | ogni agente scrive i *propri* test in `tests/pneuma/<modulo>/` |
 | `docs/pneuma/{MANUAL*.md,CHANGELOG.md,RELEASE_CHECKLIST.md,LICENSES.md}`, `NOTICE`, `examples/pneuma/**`, `tools/pneuma/check_docs.py` | A14 | unica eccezione: una sezione in `README.md` di radice, a fine lavoro e con il tuo ok |
 | `docs/pneuma/{doc-model,energy-derivations,gas-derivations,aero-notes,patterning-notes,ui-spec,viz-notes}.md` | agente del modulo | note tecniche di modulo |
@@ -292,12 +300,12 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10/A09 → demo M2**. A0
 
 | Milestone | Demo | Agenti | Gate in uscita |
 |---|---|---|---|
-| **M0** Contratti & scheletro | `run_all_tests.sh` verde su container pulito; FakeBackend gonfia una sfera in Blender | A00 | **G0** revisione umana dei contratti |
+| **M0** Contratti & scheletro | `run_all_tests.sh` verde su container pulito; FakeBackend gonfia una sfera (demo headless di A09 + export OBJ) | A00 A09(v0) | **G0** revisione umana dei contratti |
 | **M1** *Palloncino* | sfera/cilindro che si gonfia con slider di pressione; Laplace/Boyle verificati | A01 A02 A03 A04 A05(v0) A09 A13 | **G1** G01–G03 entro tolleranza · **G2** budget prestazioni CPU/GPU misurato |
-| **M2** *Coste + tessuto* | tenda a 3 archi: coste a camere con valvola, teli cuciti, ancoraggi, mappa strain, UI v1 | + A10(v1) A11(v1) | **G5** aggiornamento mesh 20k vertici ≤ 4 ms |
-| **M3** *Vento, nedo, live* | arco/aquilone nel vento; manopola MIDI → pressione; nedo benchmarkato | A06 A07 A12 | **G3** nedo go/no-go · **G4** utilità di VSM |
+| **M2** *Camere + lembi* | struttura multi-camera (U7): 3 camere collegate da lembi di tessuto, valvole, ancoraggi, mappa di tensione dei lembi, UI v1 | + A10(v1) A11(v1) | **G5** aggiornamento della vista, 20k vertici ≤ 4 ms |
+| **M3** *Vento, nedo, live* | nedo benchmarkato sulla tua GPU; vento su struttura/aquilone; manopola OSC/MIDI → pressione (bassa priorità) | A06 A07 A12 | **G3** nedo go/no-go · **G4** utilità di VSM |
 | **M4** *Dal modello al cartamodello* | pattern 1:1 in DXF/SVG/PDF con compensazione; fitting su forma bersaglio | A08 (+A10/A11) | **G6** qualità del patterning |
-| **M5** Release | manuale, esempi, audit licenze, estensione `.zip` | A13 A14 | **G7** release readiness |
+| **M5** Release | manuale, esempi, audit licenze, pacchetto installabile dell'app (+ estensione `.zip` solo se A15) | A13 A14 | **G7** release readiness |
 
 **Criteri dei gate** (tutti da rivalutare con dati):
 
@@ -307,7 +315,7 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10/A09 → demo M2**. A0
 | G2 | VBD-Warp: ≥ 30 FPS su ≤ 3k vertici in CPU 4 core; ≥ 60 FPS su 20k vertici su GPU consumer | ridurre budget mesh; Chebyshev, inizializzazione multi-risoluzione |
 | G3 | su inflation-suite: energia residua ≤ 50 % del baseline a iterazioni uguali, stabile fino a rapporto di rigidezza ≥ 10³, tempo/passo ≤ baseline | nedo solo come tier Draft, o rimosso dal default |
 | G4 | G09–G10 entro tolleranza, costo ≤ 2 ms/frame a 5k pannelli equivalenti | restare su aero P0 |
-| G5 | `foreach_set` posizioni + normali di una mesh 20k vertici ≤ 4 ms | shape key / attributo GN / draw handler GPU |
+| G5 | caricamento in GPU di posizioni + normali di una mesh da 20k vertici nella vista ≤ 4 ms (in A15: `foreach_set` in Blender) | buffer persistenti / aggiornamento parziale / budget ridotto |
 | G6 | cilindro/cono esatti; calotta sferica con tagli: errore d'area ≤ 2 % dopo compensazione | migliorare scelta tagli / ARAP |
 | G7 | test verdi, manuale, `NOTICE`/licenze verificate, nessun TODO(source) aperto nei preset | — |
 
@@ -316,7 +324,7 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10/A09 → demo M2**. A0
 ## 8. Test, benchmark e ambiente per gli agenti
 
 ### 8.1 Piramide
-Unit (gradienti a differenze finite, leggi del gas, invarianti di mesh) → scenari (≤ 60 s, CPU) → Blender headless (`bpy`) → GPU (`@pytest.mark.gpu`: nedo, parità CUDA/CPU) → prestazioni (soglie "warning", non fallimento, su CPU CI) → regressione visiva (render Workbench a seed fisso).
+Unit (gradienti a differenze finite, leggi del gas, invarianti di mesh) → scenari (≤ 60 s, CPU) → app headless (comandi di `Session`; screenshot con Playwright se la UI è web) e, per A15, Blender headless (`bpy`) → GPU (`@pytest.mark.gpu`: nedo, parità CUDA/CPU) → prestazioni (soglie "warning", non fallimento, su CPU CI) → regressione visiva (screenshot a seed fisso).
 
 ### 8.2 Scene d'oro (C7; tolleranze per tier Interactive / Reference)
 
@@ -342,7 +350,7 @@ apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   libegl1 libgl1 libopengl0 libxkbcommon0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgomp1 \
   mesa-vulkan-drivers libvulkan1
 python3 -m venv --system-site-packages .venv && . .venv/bin/activate
-pip install bpy==5.3.0 warp-lang scipy          # verificato: bpy 5.3.0 OK, Warp 1.20.0 (CPU)
+pip install warp-lang scipy                     # verificato: Warp 1.20.0 (CPU); `bpy==5.3.0` solo per A15 e la suite Live Nodes (verificato: OK)
 python tests/run_tests.py                        # Live Nodes: 51/51 in ~29 s
 ```
 Note verificate: i kernel Warp **devono stare in un file `.py`** (non `exec`/stdin); primo lancio con JIT ≈ 1,9 s, cache in `~/.cache/warp`; il container non ha `nvidia-smi` → i test `@gpu` vanno eseguiti sulla tua macchina o su un runner con GPU. Il repo **non ha CI** (`.github/` assente): la crea A00; il workflow non è stato eseguito su GitHub in pianificazione.
@@ -365,16 +373,18 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 |---|---|---|---|---|
 | 1 | nedo non regge teli rigidi / carichi di pressione (modi globali) | alta | alto | baseline VBD sempre disponibile; **G3**; scala di rigidezza live; (R3) fine-tuning; inizializzazione multi-risoluzione |
 | 2 | Teli tecnici quasi inestensibili → convergenza lenta di ogni solver locale | alta | alto | limitatore di deformazione con rigidezza moderata, AVBD/Chebyshev, "scala di rigidezza", polish Newton-PCG nel tier Reference |
-| 3 | nedo solo Linux+NVIDIA; ambiente pinnato (Py 3.14, torch 2.14) | certa | medio | worker separato, remoto via LAN, fallback CPU/CUDA con Warp |
+| 3 | nedo solo Linux+NVIDIA; ambiente pinnato (Py 3.14, torch 2.14) | certa | medio | ambiente dedicato in-process o worker, remoto via LAN, fallback CPU/CUDA con Warp |
 | 4 | Codice di training non pubblicato / paper non letto | alta | medio | A06 legge il paper (host da sbloccare), reimplementa il training solo se G3 lo giustifica |
 | 5 | Licenza dei dataset del checkpoint | media | medio | audit prima di ridistribuire i pesi; distribuire il checkpoint come download opzionale |
-| 6 | Overhead di aggiornamento mesh in Blender | media | medio | **G5**; shape key / attributo GN / draw handler GPU |
-| 7 | Editor 2D dei pattern troppo grande | alta | medio | a stadi: P0 oggetti Blender nativi, P1 editor 2D su Image Editor con GPU overlay, P2 vincoli parametrici |
+| 6 | Overhead di aggiornamento della vista (UI web/nativa; in A15 mesh di Blender) | media | medio | **G5**; buffer persistenti, trasmissione binaria, aggiornamenti parziali |
+| 7 | Editor 2D dei pattern troppo grande | alta | medio | a stadi: P0 progetto da script/JSON + pannelli, P1 editor 2D di base (poligoni, cuciture), P2 vincoli parametrici |
 | 8 | Robustezza del meshing (cuciture, giunzioni di coste) | media | alto | fuzz test in A13, regole di giunzione esplicite in A02, niente librerie con licenza restrittiva (`triangle`) |
 | 9 | Grinze a bassa risoluzione non catturate | alta | basso | modello tension-field + indicatore di grinza (A11); "efficienza, non precisione" |
 | 10 | Brevetti su vincoli di pressione PBD (es. US 7,616,204) | bassa | medio | usiamo energia fisica del gas, non il vincolo PBD; revisione legale prima della release (non è consulenza legale) |
 | 11 | Accoppiamento aero esplicito instabile | media | medio | filtro di rilassamento, smorzamento aero linearizzato nel solve, aggiornamento ogni k frame |
 | 12 | Scope creep | alta | alto | M2 è l'MVP; filoni R fuori dal cammino critico; gate espliciti |
+| 13 | UI standalone da zero (selezione, gizmo, editor 2D) costa più dell'appoggiarsi a Blender | alta | alto | design-as-code prima (P0), UI sottile sui comandi di `Session`, spike **A10.S0** con misure, A15 come via di fuga |
+| 14 | UI web: due stack (Python + JS), packaging, prestazioni dello streaming | media | medio | moduli ES senza bundler, librerie vendorizzate e con licenza verificata, test con Playwright, misura in S0 |
 
 ---
 
@@ -382,13 +392,15 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 
 | ID | Domanda | Raccomandazione | Impatto |
 |---|---|---|---|
-| D1 | Che macchina usi (macOS/Apple Silicon, Linux+NVIDIA, Windows)? | se non hai NVIDIA: nedo via worker remoto su una GPU Linux | decide se nedo è "nice-to-have" o centrale |
-| D2 | Priorità dei casi d'uso: tende/archi (U1,U3), ali/aquiloni (U2), performance live (U6)? | U1 + U6 per M2–M3, U2 dopo | ordine di A07/A12 |
+| D1 | Che macchina usi? | **Risposta: Linux (Omarchy) + NVIDIA** → nedo gira in locale | nedo centrale; test `@gpu` sulla tua macchina |
+| D2 | Priorità dei casi d'uso | **Risposta: progettare e simulare strutture complesse a più camere collegate da lembi di tessuto** → caso guida U7, poi U1/U3/U4; U2/U6 dopo | A02/A04/A10 in primo piano; A07/A12 rinviati |
 | D3 | Obiettivo primario: tempo reale/animazione **o** fabbricazione (cartamodelli)? | entrambi, ma M4 dopo M3 | priorità di A08 |
-| D4 | Editor pattern 2D: nativo Blender prima (P0) o subito custom? | P0 poi P1 | rischio UI |
+| D4 | Editor pattern 2D: prima progetto da script/JSON + pannelli (P0), poi editor 2D di base (P1)? | P0 poi P1 | rischio UI |
 | D5 | Lingua di UI/manuale: EN (coerente col repo) o IT? | EN, i18n IT più avanti | A14 |
 | D6 | Nome del progetto | "Pneuma" provvisorio | rename meccanico |
-| D7 | Posso chiedere di sbloccare `zhoujingyu.com`, `arxiv.org`, `docs.blender.org` nell'allowlist dell'ambiente per verificare paper e API? | sì | verifica di §3.1 e §4.4 |
+| D7 | Sbloccare `zhoujingyu.com`, `arxiv.org`, `docs.blender.org` per verificare paper e API | **Risposta: sì, li sblocchi tu** (la sessione sul tuo computer non ha il proxy del container) | verifica di §3.1 |
+| D8 | Toolkit della UI standalone: web locale (FastAPI/WebSocket + three.js), Polyscope, Qt? | web, **confermato o ribaltato dallo spike A10.S0** con misure (fps su 20k vertici, picking, editor 2D, testabilità, installazione) | A10, A11 |
+| D9 | Serve il front-end Blender (A15) e quando? | rinviato a dopo M3; solo se ti servono render, animazione o modellazione con gli strumenti di Blender | A15, Live Nodes |
 
 ---
 
@@ -403,15 +415,15 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 
 **Richieste di cambio contratto:** file in `docs/pneuma/requests/`; A00 (o tu) decide entro la sessione successiva; il contratto cambia solo con bump di versione in `CONTRACTS.md` e voce di ADR.
 
-**Revisione incrociata:** A13 rivede i test di ogni agente; A05 rivede le energie di A03/A04 (gradienti); A09 rivede i punti di contatto con Blender di A10/A11/A12.
+**Revisione incrociata:** A13 rivede i test di ogni agente; A05 rivede le energie di A03/A04 (gradienti); A09 rivede i punti di contatto con `Session` e i comandi di A10/A11/A12 (e di A15, se attivato).
 
 ---
 
 ## 12. Prossimi passi immediati
 
-1. Tu: leggi §1, §10 e rispondi a D1–D7 (anche solo D1, D2 e D7); per il dettaglio dei compiti i brief sono in `agents/`.
-2. Lancia **A00** (S); a G0 approvato lancia in parallelo **A01 A02 A03 A04 A09 A13**.
-3. In parallelo, su una macchina con GPU NVIDIA: **A06 spike S1** (riprodurre gli esempi del README di nedo e misurare tempi) — non dipende da nessuno.
+1. Tu: D1, D2 e D7 sono già risposte (v0.2); restano D3–D6 (raccomandazioni valide di default), **D8** (si decide con lo spike A10.S0) e **D9**; i brief sono in `agents/`.
+2. Lancia **A00** (S); a G0 approvato lancia in parallelo **A01 A02 A03 A04 A09 A13**; **A10.S0** (spike del toolkit) parte appena A09 ha la `Session` minima.
+3. In parallelo, sulla tua macchina Linux+NVIDIA: **A06 spike S1** (riprodurre gli esempi del README di nedo e misurare tempi) — non dipende da nessuno.
 4. Dopo M1 (palloncino), decidi se proseguire con la rigidezza reale dei tessuti (G2) prima di investire in UI (A10 v1).
 
 > *Glossario rapido:* costa = tubo gonfiabile strutturale (airbeam); ordito/trama = warp/weft; cartamodello = pattern 2D; camera = volume d'aria sigillato; tier = livello di qualità; PSP = Pneuma Solver Protocol; VBD = Vertex Block Descent; VSM = Vortex Step Method; DAT = Divide-and-Truncate.

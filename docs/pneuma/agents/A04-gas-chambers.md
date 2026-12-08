@@ -5,7 +5,7 @@
 | Stato | non iniziato |
 | Ondata / taglia | 1 / M (2–3 sessioni) |
 | Dipende da | A00 (contratti 1.0); fixture di A02 (all'inizio: icosfera e cilindro costruiti a mano — vedi `docs/pneuma/research/verify_formulas.py`) |
-| Sblocca | A05, A12 (nodi pneumatici), A13 (G03, G04) |
+| Sblocca | A05, A10 (rete pneumatica nella UI), A12, A13 (G03, G04) |
 | GPU | opzionale |
 | Branch | `pneuma/A04-gas` |
 
@@ -31,6 +31,7 @@ Possiedi `pneuma/gas/**` e `tests/pneuma/gas/**`. **Non toccare** `energy/**` (A
 - [ ] **A04.7** Inizializzazione: `n_mol = p_abs·V0/(R·T)` da `p_gauge_init` (C2); API `GasState.from_chamber(...)`.
 - [ ] **A04.8** Telemetria/controlli con i nomi di C6 (`chamber.<name>.{p,V,n,T,mdot}`), in `pneuma/gas/channels.py`.
 - [ ] **A04.9** Derivazioni in `gas-derivations.md` includendo le due soluzioni analitiche per G04 (derivazioni **mie, da rifare e verificare**): *svuotamento strozzato* di un serbatoio isotermo: `p(t) = p0·exp(−t/τ)` con `τ = M·V/(0,0404·A_eff·R·√T)` finché `p > 1,893·p_atm`; *equalizzazione subsonica a piccolo ΔP* fra due serbatoi: con `ṁ = c√Δp`, `√Δp(t) = √Δp₀ − ½κt`, `κ = c·(RT/M)(1/V₁+1/V₂)` e `c = A_eff√(2ρ̄)`.
+- [ ] **A04.10** **Reti complesse (D2/U7)**: ≥ 6 camere con topologie ad albero e ad anello, valvole di non ritorno e di sicurezza; test di conservazione di massa e di stabilità (nessuna oscillazione numerica) su sequenze di gonfiaggio.
 
 ## 6. Interfacce
 Consumi: `SimModel` (`ch_face/ch_id/ch_sign`, `chambers`, `ports`), `Controls` (C4/C6). Produci: `EnergyTerm` per il gas (C5), `GasNetwork`, telemetria di camera. A05 chiama il termine dentro l'iterazione (la pressione si ricalcola da `V(x)` a ogni iterazione) e `GasNetwork.step` fra i sotto-passi (volumi del sotto-passo precedente: accoppiamento esplicito). A12 espone i controlli in Live Nodes.
@@ -54,7 +55,7 @@ Consumi: `SimModel` (`ch_face/ch_id/ch_sign`, `chambers`, `ports`), `Controls` (
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A04 Gas & Chambers** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A04 Gas & Chambers** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5, docs/pneuma/CONTRACTS.md (C1, C3, C5, C6, C9), docs/pneuma/agents/A04-gas-chambers.md, docs/pneuma/RESEARCH.md §3 e docs/pneuma/research/verify_formulas.py.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi docs/pneuma/requests/A04-to-A00-<slug>.md e prosegui con un adattatore locale; (3) test insieme al codice; (4) commit piccoli "A04: <messaggio>" sul branch pneuma/A04-gas; (5) nessuna costante fisica o di materiale senza fonte: TODO(source); (6) non fingere risultati: se un test non passa, riportalo; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log e riassumi deviazioni e numeri misurati.
 Primi passi: porta verify_formulas.py in test veri (A04.1–A04.2), poi orifizi e rete (A04.3–A04.4) e le soluzioni analitiche di G04 (A04.9).

@@ -54,7 +54,7 @@ Consumi `SimModel` (C3). Produci `EnergyTerm` (C5) registrati in `registry.py`; 
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A03 Energies** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A03 Energies** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5, docs/pneuma/CONTRACTS.md (C1, C3, C5, C9), docs/pneuma/agents/A03-energies.md, docs/pneuma/RESEARCH.md §1–§4 e docs/pneuma/research/warp_cpu_bench.py.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi docs/pneuma/requests/A03-to-A00-<slug>.md e prosegui con un adattatore locale; (3) test insieme al codice (il test a differenze finite viene PRIMA del kernel Warp); (4) commit piccoli "A03: <messaggio>" sul branch pneuma/A03-energy; (5) nessuna costante fisica o di materiale senza fonte: TODO(source); (6) non fingere risultati; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log e riassumi deviazioni e numeri misurati.
 Primi passi: implementa la versione NumPy f64 di membrana+flessione con test FD (A03.1, A03.3, A03-T1), poi i kernel Warp (A03.6), poi gli altri termini.

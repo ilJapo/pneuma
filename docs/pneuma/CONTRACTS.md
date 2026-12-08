@@ -191,6 +191,8 @@ class ReadBuffers: positions: np.ndarray  # (N,3) f32 Y-up
 
 ### PSP — Pneuma Solver Protocol (v0)
 
+> **Ruolo (v0.2):** l'app standalone usa backend **in-process** (`SolverBackend` diretto). Il PSP serve per un worker isolato/remoto e per il front-end Blender (A15): resta nei contratti ma non è sul cammino critico di M1–M2.
+
 - **Controllo:** socket locale (`127.0.0.1`, Unix socket o named pipe) o TCP LAN, messaggi con prefisso di lunghezza; codec **msgpack** se disponibile, altrimenti **JSON** (Q6; il layout della shared memory resta binario). Messaggi: `hello{psp, contracts, caps}`, `load{model_ref, cfg}`, `controls{…}` (solo l'ultimo conta), `run{fps}` / `pause`, `reset{snapshot?}`, `quit`, `frame{seq, stats}`, `error{code, text}`.
 - **Dati:** `multiprocessing.shared_memory` (locale) — in remoto i frame viaggiano come blob compressi (delta + quantizzazione opzionale).
 - **Layout dello stato condiviso** (seqlock a doppio buffer): header 64 B = `magic 'PNSM'`, `version u16`, `flags u16`, `N u32`, `F u32`, `C u32`, `frame u64`, `t_sim f64`, `seq u64` (pari = stabile), `ms_step f32`, `residual f32`; poi due buffer `positions f32[N·3] | velocities f32[N·3]? | face_strain f32[F]? | face_tension f32[F·2]? | chambers f64[C·K]`. Il writer scrive il buffer inattivo e poi incrementa `seq` due volte; il reader rilegge se `seq` cambia durante la copia.
@@ -218,7 +220,7 @@ Proprietà utile già verificata (A04): per il gas isotermo `H_ii = (nRT/V²)·g
 
 ## C6 Controlli e telemetria
 
-Nomi puntati, minuscoli, senza spazi: usabili come **canali CHOP** in Live Nodes (A12) e come proprietà keyframabili in Blender (A09/A10). Valori float; i booleani sono 0/1; i trigger sono fronti 0→1.
+Nomi puntati, minuscoli, senza spazi: usabili come ingressi OSC/MIDI diretti (A12), come controlli della UI (A10) e, con A15, come canali CHOP in Live Nodes e proprietà keyframabili in Blender. Valori float; i booleani sono 0/1; i trigger sono fronti 0→1.
 
 | Controllo (→ solver) | Unità | Note |
 |---|---|---|
@@ -294,7 +296,8 @@ Emerse scrivendo i brief degli agenti: sono lacune o ambiguità di questa bozza,
 | Q3 | Tipi usati ma non definiti: `EdgeRef VertexRef EntityRef BodyRef Transform3D WindSpec Event Gas Issue Caps StateSnapshot Controls` | ogni agente li inventerebbe in modo diverso | definirli in `contracts.py` con esempi JSON |
 | Q4 | `Rib` non ha la direzione del grano | cambia rigidezza assiale/anulare, quindi G05/G06 | `grain: Literal["axial","hoop","bias45"] = "axial"` |
 | Q5 | Contenuto di `Controls` | servono anche pin animati e pose di corpi (U5), non solo valori C6 | `Controls(values: dict[str,float], pin_targets: ndarray\|None, body_transforms: dict[str,Mat4]\|None)`; semantica *latest wins* |
-| Q6 | Codec PSP: `msgpack` non è garantito nel Python di Blender | A09 non deve dipendere da una wheel nativa | JSON con prefisso di lunghezza di default, `msgpack` se importabile; la shared memory resta binaria |
-| Q7 | Dove gira `compile_design` | `scipy`/`warp` non sono nel Python di Blender | nel **worker**; `contracts/frames/doc` numpy-only; `Design` viaggia come JSON + `.npz` |
+| Q6 | Codec PSP: `msgpack` non è garantito (nel Python di Blender, per A15, non è una wheel affidabile) | il PSP serve solo a worker isolato/remoto e ad A15 | JSON con prefisso di lunghezza di default, `msgpack` se importabile; la shared memory resta binaria |
+| Q7 | Dove gira `compile_design` | nell'app standalone ci sono tutte le dipendenze; in Blender (A15) no | **in-process nell'app**; con backend remoto o con A15, nel **worker**; `contracts/frames/doc` restano numpy-only per A15; `Design` viaggia come JSON + `.npz` |
 | Q8 | Camere piatte (cuscino a due strati) hanno `V0 ≈ 0`, quindi `n = pV0/RT ≈ 0`; e `hinge_rest` pre-formato vs piatto | gonfiaggio da piatto indefinito; energia di flessione a riposo diversa | gap iniziale minimo (≥ 1 % del lato minimo, `V0 > 1e-9 m³`, altrimenti `E-MESH-0401`); `hinge_rest` pre-formato come default con opzione "piatto" |
 | Q9 | Semantica di `step(dt, substeps)` e colonne di `ReadBuffers.chambers` | `dt` totale o per sotto-passo? ordine delle colonne? | `dt` = intervallo totale, diviso in `substeps`; colonne `("p_gauge","V","n","T","mdot")` come costante in `contracts.py` |
+| Q10 | **API di `Session` e comandi** (A09): quali comandi, schema, eventi | UI (web o nativa), CLI, test e A15 devono parlare con la stessa interfaccia | comandi JSON `{cmd, args}` validati da schema (`load, save, apply_patch, set_controls, run, pause, reset, pick, get_frame, get_design, undo, redo`) + flusso di frame; definito in `contracts.py` da A00 d'intesa con A09 |

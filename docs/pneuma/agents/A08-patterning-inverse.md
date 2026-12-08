@@ -53,7 +53,7 @@ Consumi `Design` (A01), `SimModel` (A02), `SolverBackend.solve_equilibrium` (A05
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A08 Patterning & Inverse** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A08 Patterning & Inverse** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5 e §7 (gate G6), docs/pneuma/CONTRACTS.md (C1–C3, C9), docs/pneuma/agents/A08-patterning-inverse.md e docs/pneuma/RESEARCH.md §4 e §7.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi docs/pneuma/requests/A08-to-A00-<slug>.md e prosegui con un adattatore locale; (3) test insieme al codice; (4) commit piccoli "A08: <messaggio>" sul branch pneuma/A08-patterning; (5) nessuna costante fisica o di materiale senza fonte: TODO(source); (6) non fingere risultati; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log e riassumi deviazioni e numeri misurati.
 Primi passi: flatten + export su cilindro/cono (A08.1, A08.6, G12), poi distorsione, poi compensazione (richiede il solver di A05).

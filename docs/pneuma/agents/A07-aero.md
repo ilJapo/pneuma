@@ -3,9 +3,9 @@
 | Campo | Valore |
 |---|---|
 | Stato | non iniziato |
-| Ondata / taglia | 2 / L (3–5 sessioni) |
+| Ondata / taglia | 2–3 / L (3–5 sessioni; P0 subito, VSM/BEM dopo M2: D2) |
 | Dipende da | A00 (contratti); integrazione con A05 (API di forze); A02 per mesh reali (all'inizio mesh di prova) |
-| Sblocca | G4, scena U2 (ala/aquilone), A12 (nodi vento) |
+| Sblocca | G4, scena U2 (ala/aquilone), A12 (controlli vento) |
 | GPU | opzionale |
 | Branch | `pneuma/A07-aero` |
 
@@ -56,7 +56,7 @@ Consumi: posizioni/velocità/facce (SimModel di A02), `WindSpec` (Design), tier.
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A07 Aero** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A07 Aero** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5 (soprattutto §3.3, §4.7), docs/pneuma/CONTRACTS.md (C1, C6, C8, C9), docs/pneuma/agents/A07-aero.md e docs/pneuma/RESEARCH.md §5–§6.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi docs/pneuma/requests/A07-to-A00-<slug>.md e prosegui con un adattatore locale; (3) test insieme al codice; (4) commit piccoli "A07: <messaggio>" sul branch pneuma/A07-aero; (5) nessuna costante fisica o di materiale senza fonte: TODO(source); (6) non fingere risultati; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log e riassumi deviazioni e numeri misurati.
 Primi passi: wind.py e newtonian.py con G07 (A07.1–A07.2), poi bem.py con G08, poi vsm.py con G09; G10 solo se i dati del paper sono accessibili.

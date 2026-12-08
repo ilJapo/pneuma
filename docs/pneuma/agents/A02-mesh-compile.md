@@ -27,6 +27,7 @@ Possiedi `pneuma/mesh/**` e `tests/pneuma/mesh/**`. **Non toccare** `contracts.p
 - [ ] **A02.3** **Meshing di coste** (`Rib`): anelli lungo la spina con trasporto parallelo dei sistemi di riferimento, raggio `r(s)`, `segments` dal tier; tappi `flat`/`dome` (calotta emisferica suddivisa); gestione di spine con curvatura forte (errore se `r·κ > 0,8`: `E-MESH-0201`). Griglia di riposo: sviluppo esatto di cilindro/cono; per raggio variabile, sviluppo per fasce con errore d'area dichiarato.
 - [ ] **A02.4** **Giunzioni**: v1 supporta (a) estremità libera con tappo; (b) giunzione testa-a-testa di due coste con stesso raggio (anello condiviso, setto opzionale se camere diverse); (c) *T/Y junction patch* (stretch). Tutto il resto → `E-MESH-0301` con messaggio azionabile. Vedi rischio 8 in PLAN §9.
 - [ ] **A02.5** **Cuciture e saldature** (`seams.py`): per chiusura del gas le saldature e le cuciture di bordo di camera sono **conformi** (vertici condivisi dopo ricampionamento identico dei due bordi; l'*ease* diventa differenza fra i lati a riposo `face_dminv`, non fra posizioni); per cuciture non conformi/scorrevoli usa **stitch punto-su-bordo** `(i,j,k,r)` come nedo. Documenta la scelta e le conseguenze (Q1: `panel_id`/`rest2d` per-vertice sono ambigui sui vertici fusi; l'ADR di A00 decide).
+- [ ] **A02.5b** **Lembi fra camere (U7)**: un pannello-lembo si cuce a una *linea generatrice* di due coste diverse (angolo θ lungo la spina). Serve un `EdgeRef` per linee su `Rib` (domanda Q3). Il lembo non delimita camere ⇒ può usare stitch non conformi; verifica che la tensione trasmessa fra le coste sia ben condizionata.
 - [ ] **A02.6** **Camere** (`chambers.py`): `ch_face/ch_id/ch_sign`; test di chiusura = ogni spigolo orientato compare con il suo opposto nell'insieme (tenendo conto dei vertici fusi); volume di riferimento `V0` con origine al baricentro (evita cancellazioni in float32); **camere piatte** (cuscino a due strati) iniziano con un gap minimo (≥ 1 % del lato minimo, `V0 > 1e-9 m³`) altrimenti `E-MESH-0401`; `n_mol = p_abs·V0/(R·T)`.
 - [ ] **A02.7** Stato di riposo: `face_dminv` da `rest2d` (spazio pattern); `face_grain` da `grain_angle` (pannelli) e da asse/fascia (coste: ordito assiale di default, vedi Q4); cerniere `hinge_*` con `hinge_rest` = angolo a `x0` (pre-formato, default) oppure 0 (piatto, opzione).
 - [ ] **A02.8** Masse concentrate (densità areale × area/3 + masse puntuali), `pinned`, ancoraggi → pin o tether verso bersagli fissi, colliders, tether.
@@ -50,6 +51,7 @@ Produci `SimModel`/`ModelMap`/`compile_design`. Consumi `Design` (A01) e `Tier` 
 | A02-T6 | fuzz: 500 casi senza crash, tutti con esito definito |
 | A02-T7 | compilazione di un modello da ~20k vertici: tempo misurato e registrato (soglia di avviso 2 s su CPU di CI) |
 | A02-T8 | determinismo: stesso `Design` + seed → `SimModel` identico (hash) |
+| A02-T9 | due coste affiancate collegate da un lembo (U7): camere distinte e chiuse, lembo cucito a due generatrici con residuo < 1e-6 m |
 
 ## 8. Rischi e punti aperti
 - **Chiusura del gas vs cuciture non conformi**: con stitch il bordo non è topologicamente chiuso → la scelta conforme per i bordi di camera (A02.5) è una decisione di progetto da validare con G01/G03.
@@ -59,7 +61,7 @@ Produci `SimModel`/`ModelMap`/`compile_design`. Consumi `Design` (A01) e `Tier` 
 
 ## 9. Prompt di avvio (copia-incolla)
 ```
-Sei il sub-agent **A02 Mesh & Compile** del progetto Pneuma (strutture gonfiabili in Blender; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
+Sei il sub-agent **A02 Mesh & Compile** del progetto Pneuma (strutture gonfiabili, app standalone; repo Blender-real-time-interactive, branch di integrazione claude/inflatable-structures-modeling-xbbu0f).
 Leggi, in ordine: docs/pneuma/PLAN.md §0–§5, docs/pneuma/CONTRACTS.md (C1–C3, C9), docs/pneuma/agents/A02-mesh-compile.md e docs/pneuma/RESEARCH.md §3–§4.
 Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi docs/pneuma/requests/A02-to-A00-<slug>.md e prosegui con un adattatore locale; (3) test insieme al codice; (4) commit piccoli "A02: <messaggio>" sul branch pneuma/A02-compile; (5) nessuna costante fisica o di materiale senza fonte: TODO(source); (6) non fingere risultati; (7) a fine lavoro esegui tools/pneuma/run_all_tests.sh, compila il Log e riassumi deviazioni e numeri misurati.
 Primi passi: A02.1 e la fixture make_unit_models() (sblocca A03/A04), poi A02.3 (coste), A02.2 (pannelli), A02.5–A02.6 (cuciture e camere), infine colorazione, incrementale e fuzz.
