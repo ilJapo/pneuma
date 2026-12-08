@@ -29,6 +29,4 @@ EOF
 echo '== Warp CPU micro-benchmark (kernels must live in a .py file) =='
 python "$REPO/docs/pneuma/research/warp_cpu_bench.py"
 
-echo "== existing Live Nodes test suite (headless bpy) =="
-cd "$REPO" && ( time timeout 900 python tests/run_tests.py ) 2>&1 | tail -25
 echo "== probe done =="
