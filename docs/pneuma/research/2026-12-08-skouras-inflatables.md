@@ -1,6 +1,6 @@
 # Skouras et al., *Designing Inflatable Structures* — insight, gap e roadmap per Pneuma
 
-> Data: 2026-12-08 · Stato: **prima versione, da discutere** · Base: branch di integrazione
+> Data: 2026-12-08 · Stato: **v2 — decisioni D10/D11 di Jacopo incluse, roadmap riportata in PLAN.md §7.1** · Base: branch di integrazione
 > `claude/inflatable-structures-modeling-xbbu0f` (dopo PR 4).
 > Fonte: M. Skouras, B. Thomaszewski, P. Kaufmann, A. Garg, B. Bickel, E. Grinspun, M. Gross,
 > *Designing Inflatable Structures*, ACM TOG 33(4), SIGGRAPH 2014
@@ -86,7 +86,7 @@ come infattibili in anticipo).
 
 ---
 
-## 3. Le quattro immagini: cosa richiedono
+## 3. Le sei immagini: cosa richiedono
 
 | Img | Cosa si vede | Classe | Cosa serve al software |
 |---|---|---|---|
@@ -96,7 +96,7 @@ come infattibili in anticipo).
 | 4 | Anelli/cerchi orizzontali avvolti da una manica di tessuto elastico che forma superfici a sella fra un anello e l'altro | **Ibrido**: elementi che danno forma + membrana avvolgente | **avvolgimento** (membrana chiusa attorno a un elemento, senza cuciture, che scivola), **contatto membrana–elemento con attrito**, pre-tensione, **form-finding** delle superfici a sella. Caso richiesto: **elemento in pressione completamente avvolto da membrana elastica**. **[IPOTESI]** nell'immagine gli anelli sembrano rigidi (alluminio); nel nostro caso possono essere tubi in pressione, che la membrana schiaccia un po'. |
 
 | 5 | Anelli/archi incrociati (rigidi o in pressione) che si toccano, con membrana elastica tesa fra loro e verso punti a terra; bordi liberi a cuspide, superfici a sella | **Ibrido**: telaio di anelli + membrana pre-tesa | membrana attaccata a **più di due curve** e a punti, **bordi liberi** (eventualmente con cavo di bordo/orlo), form-finding a pre-tensione, contatto/giunto fra anelli che si incrociano, attacco **scorrevole** lungo l'anello. **[IPOTESI]** il telaio è un tubo rigido sottile; da noi può essere un tubo in pressione, che allora si flette sotto il tiro della membrana. |
-| 6 | Superficie elastica di tipo "superficie minima" con molti fori, tesa fra punti e aste sottili | **Ibrido**: membrana pre-tesa sospesa per punti | membrana con **topologia qualsiasi (fori)**, **bordi liberi dei fori**, punti di tiro con cavi, form-finding. Nota fisica: un foro con bordo libero non può stare in equilibrio con tensione isotropa uniforme (sul bordo la tensione normale deve annullarsi), quindi attorno ai fori la tensione diventa anisotropa e la forma del foro dipende dal materiale: un modello "bolla di sapone" puro non basta, serve il materiale elastico vero (R2) o un orlo con cavo. **[IPOTESI]** i fori potrebbero avere un orlo rinforzato. |
+| 6 | Superficie elastica di tipo "superficie minima" con molti fori, tesa fra punti e aste sottili | **Ibrido**: membrana pre-tesa sospesa per punti | membrana con **topologia qualsiasi (fori)**, **bordi liberi dei fori**, punti di tiro con cavi, form-finding. Nota fisica: un foro con bordo libero non può stare in equilibrio con tensione isotropa uniforme (sul bordo la tensione normale deve annullarsi), quindi attorno ai fori la tensione diventa anisotropa e la forma del foro dipende dal materiale: un modello "bolla di sapone" puro non basta, serve il materiale elastico vero (F2) o un orlo con cavo. **[IPOTESI]** i fori potrebbero avere un orlo rinforzato. |
 
 Due famiglie emergono chiaramente:
 - **Famiglia A — volumi gonfiati** (img 1–2, il paper): il problema centrale è *inverso*
@@ -137,62 +137,76 @@ camera con rete di pompe/valvole; collider = solo suolo; ancoraggi = vertici blo
 - Skouras et al., *Computational Design of Rubber Balloons*, Eurographics 2012
   ([PDF](https://la.disneyresearch.com/wp-content/uploads/Computational-Design-of-Rubber-Balloons-Paper.pdf)) —
   stesso gruppo, **design inverso con materiale iperelastico** (forma a riposo di un palloncino di
-  gomma): è il ponte fra il paper del 2014 e la famiglia B. → fasi R2, R6.
+  gomma): è il ponte fra il paper del 2014 e la famiglia B. → fasi F2, F9.
 - Panetta et al., *Computational Inverse Design of Surface-based Inflatables*, SIGGRAPH 2021
   ([EPFL](https://infoscience.epfl.ch/record/288145)) — due fogli saldati lungo curve; ottimizzazione
   delle linee di saldatura per una superficie bersaglio. Utile per pannelli "a cuscino" e drop-stitch (U4).
 - Cutting pattern di strutture a membrana sostenute da telai e pneumatiche
   ([arXiv 1712.04598](https://arxiv.org/pdf/1712.04598)) — compensazione del cartamodello per membrane
-  pre-tese: è il caso dell'immagine 4. → fase R7.
+  pre-tese: è il caso delle immagini 4–6. → fase F7.
 - Strutture pneumatiche ibride (tesi TU Wien, Kirsten 2015,
-  [PDF](https://repositum.tuwien.at/bitstream/20.500.12708/4941/2/Kirsten%20Clive%20Edward%20-%202015%20-%20Pneumatic%20hybrid%20structure%20a%20prototypical%20quick...pdf)) — tubi in pressione + membrana. → fase R5.
+  [PDF](https://repositum.tuwien.at/bitstream/20.500.12708/4941/2/Kirsten%20Clive%20Edward%20-%202015%20-%20Pneumatic%20hybrid%20structure%20a%20prototypical%20quick...pdf)) — tubi in pressione + membrana. → fasi F4–F5.
 - Contatto: **[IPOTESI da verificare]** VBD (Chen et al., 2024) include già collisioni con penalità e
   un limite di passo per evitare penetrazioni; per il tier *reference* si può valutare un approccio a
   barriera (IPC per codimensionali). Da confrontare con DAT già citato per nedo.
 
 ---
 
-## 6. Proposta di roadmap (da aggiungere a PLAN.md §7)
+## 6. Roadmap (riportata in PLAN.md §7.1)
 
-Principi: (1) prima la fisica che serve a **entrambe** le famiglie (grinze, contatto); (2) poi le due
-famiglie in parallelo; (3) ogni fase ha una **scena d'oro** con risultato analitico o confrontabile;
-(4) la simulazione può essere lenta: si spende in correttezza.
+**Decisioni di Jacopo (2026-12-08):** **D10** si parte dalla **famiglia B** (strutture ibride);
+**D11** la manica/guaina **scivola liberamente** (niente attrito). Conseguenza: per la famiglia B
+basta un contatto **unilaterale senza attrito** fra membrane e corpi designati (F3), molto più
+economico del contatto generale; l'auto-contatto con attrito passa alla famiglia A (F8).
 
-| Fase | Contenuto | Dipende da | Scena d'oro / accettazione | Taglia **[IPOTESI]** |
-|---|---|---|---|---|
-| **R1** Tension field | energia rilassata a stiramenti principali (slack/wrinkled/taut, raccordo C¹) per film quasi inestensibili, Hessiana PSD per VBD; mappa "grinze" (direzione e intensità della compressione) in `read()` e nella UI; `buckling_ratio` resta come opzione legacy | — | **G13** trave gonfiabile a sbalzo: momento di grinza `M_w = π p r³/2` (±10 %); **G14** cuscino quadrato (2 pannelli piani cuciti): spessore al centro e accorciamento dei lati contro valori di letteratura; gradiente vs differenze finite | M |
-| **R2** Iperelastico | membrana incomprimibile Neo-Hookean, Mooney–Rivlin, Ogden; opzione ortotropa per maglia; preset "lycra/spandex" con `TODO(source)`; rilassamento tension field anche qui | R1 (struttura dei kernel) | **G15** palloncino sferico Neo-Hookean: curva pressione–stiramento analitica e **massimo di pressione a λ = 7^{1/6} ≈ 1,383** (solver in controllo di volume per superare il punto limite) | M |
-| **R3** Contatto | contatto punto–triangolo e spigolo–spigolo con BVH Warp (`wp.Mesh`/hash grid), spessore, attrito; auto-contatto; nello stesso grafo CUDA; tier reference con passo limitato anti-penetrazione | — | **G16** sfera premuta su piano/sfera (area di contatto vs pressione: `F = Δp · A`); **G17** nessuna compenetrazione in un "sacchetto" che si sgonfia; costo misurato per 20k vertici | L |
-| **R4** Avvolgimento | entità `Wrap` (manica chiusa o aperta generata con offset attorno a un `Tube`/`Shell`, pre-stiramento, estremità libere o cucite) e `Sleeve/Pocket` (tubo infilato in una guaina di tessuto: vincolo di scivolamento sulla superficie, economico, senza contatto generale) | R2, R3 | **G18** sfera in pressione avvolta da manica elastica: equilibrio `p_int − p_contatto` coerente con `T = p r/2` della manica, riduzione di volume prevista dalla legge del gas; **G19** tubo in guaina che scivola assialmente senza attrito | M |
-| **R5** Elementi 1D e carichi | tiranti/cavi solo-trazione, anelli/aste (rigidi o elastici a flessione), masse puntuali, sospensioni da punti; demo "img 3" (telo elastico appeso con pesi) e "img 4" (anelli in pressione avvolti da manica) | R2, R4 | **G20** catenaria di un cavo; **G21** telo elastico circolare con massa centrale (freccia vs soluzione assialsimmetrica) | M |
-| **R6** Pannelli e cartamodello | rete di cuciture disegnata sul 3D (spline proiettate), divisione in pannelli con tessuto e direzione di trama; rimesh conforme alle cuciture; appiattimento in due tempi (bordi → interno, poi ARAP/LSCM come alternativa); mappa di distorsione; export DXF/SVG/PDF 1:1 con margini; **"andata e ritorno"**: simulare dai pannelli piani cuciti e confrontare col bersaglio | R1, R3 (gonfiaggio da piatto) | criteri G6 del piano (cilindro/cono esatti, calotta ≤ 2 % d'area); distanza di Hausdorff bersaglio↔gonfiato riportata | L |
-| **R7** Design inverso v0 → v2 | **v0** compensazione iterativa: simula, misura lo scarto per triangolo, correggi la metrica a riposo (economico, funziona anche per teli elastici pre-tesi, famiglia B); **v1** gradiente aggiunto: `∂E/∂X = −λᵀ ∂f/∂X` con `K λ = ∂E/∂x` risolto con CG su prodotti Hessiana·vettore (Warp `Tape` o Hessiane analitiche); **v2** SQP alla Skouras su (x, X) con scivolamento delle cuciture, termini di fabbricazione e connessioni interne | R6 (v0 anche dopo R2) | sfera, orsacchiotto-like (forma pubblica a scelta), forma "img 1" semplificata: errore medio < 2 % del diametro; lunghezze delle cuciture uguali < 0,1 % | XL |
-| **R5b** Membrane a bordo libero | `Membrane` generalizzata: contorno fatto di tratti attaccati a curve (anche più di due, anche su anelli diversi), tratti fissati a punti, tratti liberi o con cavo di bordo; fori; generazione della mesh da contorno (triangolazione vincolata); attacco scorrevole lungo un anello | R5 | **G23** bordo libero con cavo in membrana a tensione isotropa σ: arco di cerchio con raggio `R = S/σ` (S = tiro del cavo); **G24** lastra tesa con foro circolare: concentrazione di tensione tangenziale ≈ 2σ sul bordo (soluzione di Kirsch, caso biassiale uguale) | M |
-| **R8** Form-finding e fattibilità | stato iniziale dei teli fra elementi come superficie a pre-tensione uniforme (densità di forza / superficie minima) e poi rilassamento con il materiale reale; mappa di fattibilità del bersaglio (zone piane, spigoli vivi, concavità senza connessioni interne) | R2, R5 / R7 | **G22** catenoide fra due anelli (raggio della gola analitico) — è anche il "modulo" delle immagini 4 e 5; superficie di Scherk/Schwarz come prova di topologia con fori (img 6) | M |
+Sigle: le fasi si chiamano **F1…F9** (le sigle `R1…R7` del piano sono già usate per i filoni di
+ricerca); le nuove scene d'oro continuano la numerazione del piano da **G13**.
 
-**Ordine raccomandato.** R1 → R2 → R3 → R4 → R5 → R5b (famiglia B completa, è la parte che il nucleo oggi
-non sa fare affatto) e, appena R1 e R3 ci sono, R6 → R7 in parallelo (famiglia A). R8 alla fine.
-**[IPOTESI]** Con un agente per fase, R1–R2 in una sessione ciascuno; R3 è la fase più rischiosa
+Principi: (1) prima la fisica che serve alla famiglia B; (2) ogni fase ha una **scena d'oro** con
+risultato analitico; (3) la simulazione può essere lenta: si spende in correttezza.
+
+### Famiglia B — strutture ibride (milestone **M2b**)
+
+| Fase | Contenuto | Dipende da | Scena d'oro / accettazione | Agenti | Taglia **[IPOTESI]** |
+|---|---|---|---|---|---|
+| **F1** Tension field | energia rilassata a stiramenti principali (slack/wrinkled/taut, raccordo C¹) con Hessiana PSD per VBD; mappa "grinze" (direzione e intensità della compressione) in `read()` e nella UI; `buckling_ratio` resta come opzione legacy | — | **G05** (già nel piano) col nuovo modello; **G13** cuscino quadrato (2 pannelli piani cuciti): spessore al centro e accorciamento dei lati contro letteratura; gradiente vs differenze finite | A03, A11 | M |
+| **F2** Iperelastico | membrana incomprimibile Neo-Hookean, Mooney–Rivlin, Ogden; opzione ortotropa per maglia; preset "lycra/spandex" con `TODO(source)`; rilassamento tension field anche qui | F1 (struttura dei kernel) | **G14** palloncino sferico Neo-Hookean: curva pressione–stiramento analitica `p ∝ λ⁻¹ − λ⁻⁷` e **massimo a λ = 7^{1/6} ≈ 1,383** (camera in controllo di volume per superare il punto limite) | A03, A01 | M |
+| **F3** Contatto senza attrito | contatto **unilaterale** membrana ↔ corpi designati (camere, tubi, anelli) con BVH Warp (`wp.Mesh`), spessore/offset, nessun attrito (D11); nello stesso grafo CUDA; stabilità con camere sigillate | — | **G15** sfera in pressione avvolta da manica elastica: pressione di contatto `p_c = 2T_m/R` (T_m tensione della manica) e volume coerente con la legge del gas; nessuna compenetrazione; costo misurato a 20k vertici | A05a | M–L |
+| **F4** Avvolgimento | entità `Wrap` (manica chiusa o aperta generata con offset attorno a un `Tube`/`Shell`, pre-stiramento, estremità libere o cucite; usa F3) e `Sleeve` (tubo infilato in una guaina: vincolo bilaterale di scivolamento sulla superficie del tubo, senza contatto generale) | F2, F3 | **G16** tubo in guaina: forza assiale residua ≈ 0 (scivolamento libero) e tensione circonferenziale della guaina coerente con il diametro del tubo | A01, A02 | M |
+| **F5** Elementi 1D e carichi | cavi/tiranti solo-trazione, anelli/aste (rigidi o elastici a flessione), giunti fra anelli che si incrociano, masse puntuali, sospensioni da punti | F2 | **G17** catenaria di un cavo; **G18** telo circolare pre-teso con carico centrale su disco r₀: freccia al bordo del disco `F/(2πT)·ln(R/r₀)` (piccoli spostamenti) | A03, A01, A02 | M |
+| **F6** Membrane a bordo libero | `Membrane` generalizzata: contorno fatto di tratti attaccati a curve (anche più di due, su anelli diversi), tratti fissati a punti, tratti liberi o con cavo di bordo; fori; mesh da contorno (triangolazione vincolata); attacco scorrevole lungo un anello | F5 | **G19** bordo con cavo in membrana a tensione isotropa σ: arco di cerchio di raggio `R = S/σ` (S = tiro del cavo); **G20** telo teso con foro circolare: tensione tangenziale ≈ 2σ sul bordo (Kirsch, biassiale uguale) | A01, A02 | M |
+| **F7** Form-finding e cartamodello elastico | stato iniziale dei teli fra elementi come superficie a pre-tensione uniforme (densità di forza / superficie minima), poi rilassamento col materiale reale; **compensazione** del cartamodello per teli elastici (il taglio è più piccolo della forma finale); appiattimento ed export dei teli | F2, F6 | **G21** catenoide fra due anelli coassiali (gola da `h = 2r₀·acosh(R/r₀)`); **G22** superficie di Scherk `z = ln(cos y / cos x)` (errore di quota); demo delle immagini 3–6 | A03, A05a, A08 | M–L |
+
+**Ordine:** F1 → F2 → (F3 in parallelo) → F4 → F5 → F6 → F7. F3 è la fase più rischiosa
 (stabilità di VBD con contatto e camere sigillate: è il problema dei "modi globali" già visto col gas).
+
+### Famiglia A — volumi gonfiati a pannelli (dentro **M4**)
+
+| Fase | Contenuto | Dipende da | Scena d'oro / accettazione | Agenti | Taglia **[IPOTESI]** |
+|---|---|---|---|---|---|
+| **F8** Pannelli, cartamodello, auto-contatto | rete di cuciture disegnata sul 3D (spline proiettate), divisione in pannelli con tessuto e direzione di trama per pannello; rimesh conforme alle cuciture; appiattimento in due tempi (bordi → interno; ARAP/LSCM come alternativa); mappa di distorsione; export DXF/SVG/PDF 1:1 con margini; **auto-contatto generale con attrito** (lobi che si toccano, gonfiaggio da piatto); **"andata e ritorno"**: simulare dai pannelli piani cuciti e confrontare col bersaglio | F1, F3 | **G12** (già nel piano); **G23** sacchetto che si sgonfia senza compenetrazioni; distanza di Hausdorff bersaglio↔gonfiato riportata | A02, A05a, A08, A10 | L |
+| **F9** Design inverso | **v0** compensazione iterativa (simula, misura lo scarto per triangolo, correggi la metrica a riposo); **v1** gradiente aggiunto `∂E/∂X = −λᵀ ∂f/∂X` con `K λ = ∂E/∂x` risolto con CG su prodotti Hessiana·vettore; **v2** SQP alla Skouras su (x, X) con scivolamento delle cuciture, termini di fabbricazione e connessioni interne; mappa di fattibilità del bersaglio | F8 | **G24** sfera e due forme libere (una ispirata all'immagine 1, semplificata): errore medio < 2 % del diametro; lunghezze delle cuciture uguali < 0,1 % | A08 | XL |
 
 **Effetti su documento e UI.**
 - Documento: `Fabric.model ∈ {stvk, tension_field, neo_hookean, mooney_rivlin, ogden}`;
-  nuove entità `Seam`, `Panel`, `Wrap`, `Sleeve`, `Cable`, `Rod`, `Joint`, `PointMass`, `Target`; `Membrane` con contorno generico (tratti attaccati / fissi / liberi / con cavo) e fori.
-- UI: mappa grinze; strumento "disegna cucitura" sul 3D; vista pattern collegata al cartamodello
-  reale; pannello Target con pesi σ per cucitura; vista "fattibilità".
+  nuove entità `Wrap`, `Sleeve`, `Cable`, `Rod`, `Joint`, `PointMass` (famiglia B) e `Seam`, `Panel`,
+  `Target` (famiglia A); `Membrane` con contorno generico (tratti attaccati / fissi / liberi / con
+  cavo) e fori.
+- UI: mappa grinze; strumenti "avvolgi", "guaina", "cavo", "bordo libero"; vista del cartamodello
+  compensato; poi (A) "disegna cucitura" sul 3D e pannello Target con pesi σ.
 - Contratti: `read()` aggiunge il campo di compressione per faccia e le forze di contatto.
 
 ---
 
 ## 7. Ipotesi e domande aperte
 
-1. **[IPOTESI]** I numeri di materiale (lycra, PVC) non hanno fonte: in R2 si chiede una scheda tecnica
-   o una prova di trazione semplice fatta da Jacopo.
+1. **[IPOTESI]** I numeri di materiale (lycra, PVC) non hanno fonte: in F2 serve una scheda tecnica
+   o una prova di trazione semplice.
 2. **[IPOTESI]** Il modello rilassato del paper presuppone film quasi inestensibili; per la lycra il
    rilassamento serve comunque (le grinze ci sono), ma con energia iperelastica sotto.
-3. **[IPOTESI]** Gli anelli delle immagini 4 e 5, il bordo dell'immagine 3 e le aste dell'immagine 6 sono rigidi nelle foto; il
-   software li tratterà sia come tubi in pressione sia come aste.
-4. Domanda per Jacopo: la priorità fra famiglia A (cartamodelli di volumi) e famiglia B (ibride con
-   avvolgimento) — la roadmap propone B prima perché il nucleo non ha nessuno dei suoi ingredienti.
-5. Domanda: l'avvolgimento serve **con attrito** (la manica resta dove la metti) o basta lo
-   scivolamento libero? Il secondo è molto più economico (`Sleeve`, R4) del contatto generale.
+3. **[IPOTESI]** Gli anelli delle immagini 4 e 5, il bordo dell'immagine 3 e le aste dell'immagine 6
+   sono rigidi nelle foto; il software li tratterà sia come tubi in pressione sia come aste.
+4. ~~Priorità A o B~~ → **D10: famiglia B prima.**
+5. ~~Manica con attrito o scorrevole~~ → **D11: scorre liberamente.** Se in futuro servisse
+   l'attrito, si aggiunge al contatto di F8.
+6. **[IPOTESI]** Taglie delle fasi stimate a occhio, come quelle del piano.

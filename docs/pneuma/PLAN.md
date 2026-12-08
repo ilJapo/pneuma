@@ -6,6 +6,8 @@
 >
 > **v0.2 (2026-12-08) — risposte dell'utente:** D1 = Linux (Omarchy) + NVIDIA · D2 = progettare e simulare strutture complesse fatte di **più camere d'aria collegate da lembi di tessuto** · D7 = host sbloccati dall'utente · **il software può essere standalone: non serve la compatibilità con Blender in tempo reale.** Cosa cambia: l'app è **standalone e in-process** (A09–A12 ridefiniti), Blender diventa un **front-end opzionale** (A15, onda 5, D9), il caso guida è **U7**, il toolkit UI si sceglie con lo spike **A10.S0** (D8). Invariati: nucleo fisico (A01–A08), contratti, gate di fisica G1–G4, G6.
 >
+> **v0.3 (2026-12-08) — strutture ibride.** Dopo l'analisi di Skouras et al. 2014 e di sei immagini di riferimento (`research/2026-12-08-skouras-inflatables.md`) entrano due nuovi casi guida: **U8** strutture ibride (elementi in pressione che danno forma + membrane elastiche, avvolgimento, bordi liberi) e **U9** volumi gonfiati liberi a pannelli. Decisioni di Jacopo: **D10** si parte dalla famiglia ibrida (U8, milestone **M2b**), **D11** la manica/guaina scorre liberamente (contatto senza attrito). Roadmap in fasi **F1…F9** in §7.1, scene d'oro **G13…G24** in §8.2, gate **G8**.
+>
 > **Nota (2026-12-08).** Il codice dell'add-on Live Nodes (`livenodes/`, demo, manuali, `tests/run_tests.py`) è stato rimosso dal repo perché non serve a Pneuma; resta nella cronologia git (commit `c282ac8`). Il ponte Live Nodes (ex A15 parte B, gate G11) è annullato.
 
 ---
@@ -27,7 +29,7 @@ File della cartella `docs/pneuma/`:
 - `research/` — script usati in pianificazione e riutilizzabili dagli agenti (`verify_formulas.py`, `warp_cpu_bench.py`, `env_probe.sh`).
 - `adr/` e `requests/` — decisioni architetturali e richieste di cambio contratto (all'inizio vuote).
 
-**Convenzione delle sigle:** agenti `A00…A15` · gate `G0…G7` (una cifra) · scene d'oro `G01…G12` (due cifre) · decisioni per te `D1…D9` · domande aperte sui contratti `Q1…Q10` (in fondo a `CONTRACTS.md`) · filoni di ricerca `R1…R7` · casi d'uso `U1…U6` · milestone `M0…M5`.
+**Convenzione delle sigle:** agenti `A00…A15` · gate `G0…G7` (una cifra) · scene d'oro `G01…G24` (due cifre) · decisioni per te `D1…D11` · domande aperte sui contratti `Q1…Q10` (in fondo a `CONTRACTS.md`) · filoni di ricerca `R1…R7` · fasi di forma `F1…F9` (§7.1) · casi d'uso `U1…U9` · milestone `M0…M5` (+ `M2b`).
 
 ---
 
@@ -62,6 +64,8 @@ Un'applicazione **standalone** (Python + Warp/CUDA; Blender è solo un front-end
 | U4 | Materasso/pannello drop-stitch (due strati + tiranti interni) | saldature, tether interni, camere piatte |
 | U5 | Scultura/costume gonfiabile su avatar animato | collisioni, attacchi al corpo, pressione |
 | U6 | Performance live: pressione e vento pilotati da MIDI/OSC (priorità bassa, D2) | A12 (OSC/MIDI diretti), latenza |
+| **U8** | **Struttura ibrida** (D10, prossima priorità): tubi/anelli in pressione o rigidi che danno forma + membrane elastiche (lycra) tese fra loro e a punti, con bordi liberi, fori, pesi; incluso un elemento in pressione **completamente avvolto** da una manica elastica che scorre libera (D11) | materiale iperelastico, tension field, contatto senza attrito, `Wrap`/`Sleeve`, cavi e masse, form-finding, cartamodello compensato (F1–F7) |
+| U9 | Volume gonfiato libero a pannelli (sculture cellulari, forme a lobi) | cuciture sul 3D, pannelli, auto-contatto, design inverso forma → cartamodello (F8–F9) |
 
 ### 2.3 Controllo di forma ed elasticità
 
@@ -121,6 +125,12 @@ Ho interpretato "di frontiera" sia come *all'avanguardia* sia come *di contorno 
 | Kite design (SurfPlan) + TU Delft VSM | pianta + profili delle centine + diametri di tubo/puntoni; export dei profili | editor profili/sezioni delle coste, anteprima aero |
 | Pepakura / unfold | taglio degli spigoli + mappa di distorsione | strumento "Flatten" con mappa di distorsione |
 | Grasshopper/Kangaroo | grafo parametrico + slider live | design-as-code (script/JSON) + slider nella UI |
+
+### 3.5 Skouras et al. 2014 e strutture ibride (dettaglio in `research/2026-12-08-skouras-inflatables.md`)
+- **Tension field a stiramenti principali** (slack / wrinkled / taut, convesso, C¹): sostituisce `buckling_ratio`, che agisce per asse ordito/trama e non vede le grinze in diagonale. Nel paper 3k elementi col modello rilassato bastano dove il Neo-Hookean pieno ne chiede 59k (4,5 s contro oltre 2 h).
+- Il campo di compressione scartato dà **posizione e direzione delle grinze**: nuova mappa nella UI.
+- **Design inverso** = ottimizzazione congiunta di forma 3D e pannelli piani sotto vincolo di equilibrio (SQP), con distanza dal bersaglio "a scivolamento", cuciture disegnate sul 3D con peso, vincoli di fabbricazione, connessioni interne.
+- Il paper **non gestisce il contatto**: per U8 (avvolgimento, membrane fra anelli) serve altro (F3–F4).
 
 ---
 
@@ -304,6 +314,7 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10 → demo M2 (caso U7)
 | **M0** Contratti & scheletro | `run_all_tests.sh` verde su container pulito; FakeBackend gonfia una sfera (demo headless di A09 + export OBJ) | A00 A09(v0) | **G0** revisione umana dei contratti |
 | **M1** *Palloncino* | sfera/cilindro che si gonfia con slider di pressione; Laplace/Boyle verificati | A01 A02 A03 A04 A05(v0) A09 A13 | **G1** G01–G03 entro tolleranza · **G2** budget prestazioni CPU/GPU misurato |
 | **M2** *Camere + lembi* | struttura multi-camera (U7): 3 camere collegate da lembi di tessuto, valvole, ancoraggi, mappa di tensione dei lembi, UI v1 | + A10(v1) A11(v1) | **G5** aggiornamento della vista, 20k vertici ≤ 4 ms |
+| **M2b** *Ibride* (D10) | U8: anelli/tubi in pressione con membrana elastica tesa fra loro e a punti; tubo in pressione avvolto da manica elastica scorrevole; telo appeso con pesi; mappa grinze | fasi F1–F7 (§7.1): A03 A05a A01 A02 A08 (+A10/A11) | **G8** scene G13–G22 entro tolleranza |
 | **M3** *Vento, nedo, live* | nedo benchmarkato sulla tua GPU; vento su struttura/aquilone; manopola OSC/MIDI → pressione (bassa priorità) | A06 A07 A12 | **G3** nedo go/no-go · **G4** utilità di VSM |
 | **M4** *Dal modello al cartamodello* | pattern 1:1 in DXF/SVG/PDF con compensazione; fitting su forma bersaglio | A08 (+A10/A11) | **G6** qualità del patterning |
 | **M5** Release | manuale, esempi, audit licenze, pacchetto installabile dell'app (+ estensione `.zip` solo se A15) | A13 A14 | **G7** release readiness |
@@ -318,7 +329,26 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10 → demo M2 (caso U7)
 | G4 | G09–G10 entro tolleranza, costo ≤ 2 ms/frame a 5k pannelli equivalenti | restare su aero P0 |
 | G5 | caricamento in GPU di posizioni + normali di una mesh da 20k vertici nella vista ≤ 4 ms (in A15: `foreach_set` in Blender) | buffer persistenti / aggiornamento parziale / budget ridotto |
 | G6 | cilindro/cono esatti; calotta sferica con tagli: errore d'area ≤ 2 % dopo compensazione | migliorare scelta tagli / ARAP |
+| G8 | G05 col modello tension field; G13–G22 (§8.2) entro tolleranza; demo U8 (avvolgimento + membrana fra anelli) stabile in tier Interactive | rivedere F3 (contatto) o ridurre a `Sleeve` bilaterale |
 | G7 | test verdi, manuale, `NOTICE`/licenze verificate, nessun TODO(source) aperto nei preset | — |
+
+---
+
+### 7.1 Roadmap delle forme (v0.3; dettaglio, ipotesi e taglie in `research/2026-12-08-skouras-inflatables.md` §6)
+
+| Fase | Contenuto | Scene d'oro | Agenti |
+|---|---|---|---|
+| **F1** Tension field | energia rilassata a stiramenti principali, Hessiana PSD, mappa grinze | G05, G13 | A03 A11 |
+| **F2** Iperelastico | membrana incomprimibile Neo-Hookean / Mooney–Rivlin / Ogden, ortotropa opzionale, preset lycra `TODO(source)` | G14 | A03 A01 |
+| **F3** Contatto senza attrito | unilaterale membrana ↔ corpi designati (BVH Warp, offset), nel grafo CUDA (D11) | G15 | A05a |
+| **F4** Avvolgimento | `Wrap` (manica attorno a `Tube`/`Shell`, pre-stiramento) e `Sleeve` (guaina scorrevole bilaterale) | G16 | A01 A02 |
+| **F5** Elementi 1D e carichi | cavi solo-trazione, anelli/aste, giunti, masse puntuali, sospensioni | G17, G18 | A03 A01 A02 |
+| **F6** Membrane a bordo libero | contorno con tratti su N curve / punti / liberi / con cavo; fori; attacco scorrevole su anello | G19, G20 | A01 A02 |
+| **F7** Form-finding e cartamodello elastico | pre-tensione uniforme → rilassamento col materiale reale; compensazione e export dei teli elastici | G21, G22 | A03 A05a A08 |
+| **F8** Pannelli e auto-contatto (U9) | cuciture sul 3D, pannelli, appiattimento, export, auto-contatto con attrito, "andata e ritorno" | G12, G23 | A02 A05a A08 A10 |
+| **F9** Design inverso (U9) | v0 compensazione iterativa → v1 aggiunto → v2 SQP alla Skouras; mappa di fattibilità | G24 | A08 |
+
+Ordine: **F1 → F2 (F3 in parallelo) → F4 → F5 → F6 → F7** (M2b), poi F8 → F9 dentro M4. Rischio principale: F3 (stabilità di VBD con contatto e camere sigillate).
 
 ---
 
@@ -343,6 +373,18 @@ Unit (gradienti a differenze finite, leggi del gas, invarianti di mesh) → scen
 | G10 | Aquilone LEI | confronto con Cayon et al. (Energies 2023) — dati da digitalizzare | banda del paper |
 | G11 | *(annullato: era il bridge Live Nodes, rimosso dal repo)* | — | — |
 | G12 | Patterning | cilindro/cono sviluppabili: errore di lunghezza < 0,1 %; export DXF con quadrato di controllo da 10 cm | — |
+| G13 | Cuscino quadrato (2 pannelli piani cuciti), F1 | spessore al centro e accorciamento dei lati contro letteratura (fonte da fissare in F1) | da fissare |
+| G14 | Palloncino sferico Neo-Hookean, F2 | `p ∝ λ⁻¹ − λ⁻⁷`, massimo a `λ = 7^{1/6} ≈ 1,383` | 2 % |
+| G15 | Sfera in pressione avvolta da manica elastica, F3 | pressione di contatto `p_c = 2T_m/R`; volume dalla legge del gas; nessuna compenetrazione | 5 % |
+| G16 | Tubo in guaina scorrevole, F4 | forza assiale residua ≈ 0; tensione circonferenziale coerente col diametro | 5 % |
+| G17 | Cavo sospeso, F5 | catenaria | 1 % |
+| G18 | Telo circolare pre-teso con carico su disco r₀, F5 | freccia `F/(2πT)·ln(R/r₀)` (piccoli spostamenti) | 5 % |
+| G19 | Bordo libero con cavo, F6 | arco di raggio `R = S/σ` | 3 % |
+| G20 | Telo teso con foro circolare, F6 | tensione tangenziale ≈ 2σ sul bordo (Kirsch) | 10 % |
+| G21 | Catenoide fra due anelli, F7 | gola da `h = 2r₀·acosh(R/r₀)` | 2 % |
+| G22 | Superficie di Scherk, F7 | `z = ln(cos y / cos x)` | 2 % |
+| G23 | Sacchetto che si sgonfia, F8 | nessuna compenetrazione | — |
+| G24 | Design inverso, F9 | errore medio < 2 % del diametro; lunghezze delle cuciture uguali < 0,1 % | — |
 
 ### 8.3 Ambiente cloud verificato (copiabile in `tools/pneuma/bootstrap_env.sh`)
 
@@ -401,6 +443,8 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 | D7 | Sbloccare `zhoujingyu.com`, `arxiv.org`, `docs.blender.org` per verificare paper e API | **Risposta: sì, li sblocchi tu** (la sessione sul tuo computer non ha il proxy del container) | verifica di §3.1 |
 | D8 | Toolkit della UI standalone: web locale (FastAPI/WebSocket + three.js), Polyscope, Qt? | web, **confermato o ribaltato dallo spike A10.S0** con misure (fps su 20k vertici, picking, editor 2D, testabilità, installazione) | A10, A11 |
 | D9 | Serve il front-end Blender (A15) e quando? | rinviato a dopo M3; solo se ti servono render, animazione o modellazione con gli strumenti di Blender | A15 |
+| D10 | Prima le strutture ibride (U8) o i volumi a pannelli (U9)? | **Risposta (2026-12-08): ibride prima** | M2b prima di M4; F1–F7 prima di F8–F9 |
+| D11 | La manica/guaina attorno a un elemento in pressione tiene per attrito o scorre? | **Risposta (2026-12-08): scorre liberamente** | F3 senza attrito (più economico); attrito eventualmente in F8 |
 
 ---
 
@@ -421,6 +465,7 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 
 ## 12. Prossimi passi immediati
 
+0. **(v0.3)** Fase 1 del nucleo e UI collegata sono già nel branch di integrazione. Prossimo: **F1** (tension field) e **F2** (iperelastico) in A03, con **F3** (contatto senza attrito, A05a) in parallelo; poi F4–F7 verso M2b (§7.1).
 1. Tu: D1, D2 e D7 sono già risposte (v0.2); restano D3–D6 (raccomandazioni valide di default), **D8** (si decide con lo spike A10.S0) e **D9**; i brief sono in `agents/`.
 2. Lancia **A00** (S); a G0 approvato lancia in parallelo **A01 A02 A03 A04 A09 A13**; **A10.S0** (spike del toolkit) parte appena A09 ha la `Session` minima.
 3. In parallelo, sulla tua macchina Linux+NVIDIA: **A06 spike S1** (riprodurre gli esempi del README di nedo e misurare tempi) — non dipende da nessuno.
