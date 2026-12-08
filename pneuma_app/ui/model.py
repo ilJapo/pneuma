@@ -126,6 +126,115 @@ def polyline_length(pts: list[list[float]]) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Advanced shape model (ui-spec §Advanced).  HYPOTHESIS (H12): C2 has a sampled
+# spine + radius per point but no cross-section; we add ``rib.section`` and keep
+# the authoring data (control points, mode, smoothing) in ``rib.ui``.
+# ---------------------------------------------------------------------------
+SECTION_SHAPES = ("circle", "ellipse", "pillow", "rounded_rect")
+RIB_MODES = ("arch", "free")
+ATTACH_MODES = ("continuous", "points")
+EDGE_SHAPES = ("straight", "scallop")
+
+
+def default_section() -> dict[str, Any]:
+    return {"shape": "circle", "aspect": 1.0, "roll": 0.0, "corner": 0.35}
+
+
+def default_flap_extras() -> dict[str, Any]:
+    return {"attach": {"mode": "continuous", "count": 5}, "free_edge": {"shape": "straight", "depth": 0.15}}
+
+
+def catmull_rom(pts: list[list[float]], sub: int = 10) -> list[list[float]]:
+    """Uniform Catmull-Rom through all control points (any dimension), ends clamped."""
+    if len(pts) < 3:
+        return [list(p) for p in pts]
+    out: list[list[float]] = []
+    n = len(pts)
+    for i in range(n - 1):
+        p0, p1, p2 = pts[max(i - 1, 0)], pts[i], pts[i + 1]
+        p3 = pts[min(i + 2, n - 1)]
+        for k in range(sub):
+            t = k / sub
+            t2, t3 = t * t, t * t * t
+            out.append([0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+                        for a, b, c, d in zip(p0, p1, p2, p3)])
+    out.append(list(pts[-1]))
+    return out
+
+
+def _densify(pts: list[list[float]], sub: int = 6) -> list[list[float]]:
+    out = []
+    for i in range(len(pts) - 1):
+        for k in range(sub):
+            t = k / sub
+            out.append([a + (b - a) * t for a, b in zip(pts[i], pts[i + 1])])
+    out.append(list(pts[-1]))
+    return out
+
+
+def ensure_rib_ui(rib: dict[str, Any]) -> None:
+    """Fill advanced fields on ribs from older documents (migration)."""
+    ui = rib.setdefault("ui", {})
+    ui.setdefault("arch_height", 0.0)
+    ui.setdefault("mode", "arch")
+    ui.setdefault("smooth", False)
+    if "points" not in ui:
+        r = rib["radius"][0] if rib.get("radius") else 0.1
+        plan = ui.get("plan") or [[p[0], p[1]] for p in rib["spine"]]
+        ui["points"] = [[float(p[0]), float(p[1]), r, r] for p in plan]
+    ui["plan"] = [[p[0], p[1]] for p in ui["points"]]
+    rib.setdefault("section", default_section())
+
+
+def derive_rib(rib: dict[str, Any]) -> None:
+    """Control points -> sampled spine (Z-up) + radius per sample."""
+    ensure_rib_ui(rib)
+    ui = rib["ui"]
+    pts = ui["points"]
+    if len(pts) < 2:
+        raise CommandError("E-UI-0001", "a spine needs at least 2 points")
+    if any(p[3] <= 0 for p in pts):
+        raise CommandError("E-UI-0005", "radius must be positive")
+    samples = catmull_rom(pts) if ui["smooth"] else _densify(pts)
+    if ui["mode"] == "arch":
+        seg = [math.dist(samples[i][:2], samples[i + 1][:2]) for i in range(len(samples) - 1)]
+        total = sum(seg) or 1.0
+        acc = 0.0
+        for i, p in enumerate(samples):
+            t = acc / total
+            p[2] = p[3] + ui["arch_height"] * 4.0 * t * (1.0 - t)
+            if i < len(seg):
+                acc += seg[i]
+    rib["spine"] = [[p[0], p[1], p[2]] for p in samples]
+    rib["radius"] = [max(1e-4, p[3]) for p in samples]
+    ui["plan"] = [[p[0], p[1]] for p in pts]
+
+
+def bake_arch_heights(rib: dict[str, Any]) -> None:
+    """Switching arch -> free: copy the current arch heights into the control points."""
+    ui = rib["ui"]
+    pts = ui["points"]
+    seg = [math.dist(pts[i][:2], pts[i + 1][:2]) for i in range(len(pts) - 1)]
+    total = sum(seg) or 1.0
+    acc = 0.0
+    for i, p in enumerate(pts):
+        t = acc / total
+        p[2] = p[3] + ui["arch_height"] * 4.0 * t * (1.0 - t)
+        if i < len(seg):
+            acc += seg[i]
+
+
+def normalize(design: dict[str, Any]) -> None:
+    for rib in design["ribs"].values():
+        derive_rib(rib)
+    for fl in design["flaps"].values():
+        for side in ("a", "b"):
+            fl[side].setdefault("side", 0.0)
+        for k, v in default_flap_extras().items():
+            fl.setdefault(k, v)
+
+
+# ---------------------------------------------------------------------------
 # Validation (stand-in for Design.validate)
 # ---------------------------------------------------------------------------
 def validate(d: dict[str, Any]) -> list[Issue]:
@@ -141,6 +250,13 @@ def validate(d: dict[str, Any]) -> list[Issue]:
             issues.append(Issue("W-DOC-0104", "warning", f"Airbeam {rid} uses a fabric that is not airtight", [f"ribs/{rid}"]))
         if min(rib["radius"]) <= 0:
             issues.append(Issue("E-DOC-0105", "error", f"Airbeam {rid} has a non-positive radius", [f"ribs/{rid}"]))
+        sec = rib.get("section", {})
+        if sec.get("shape", "circle") not in SECTION_SHAPES or not (0.2 <= float(sec.get("aspect", 1.0)) <= 5.0):
+            issues.append(Issue("E-DOC-0106", "error", f"Airbeam {rid} has an invalid cross-section (aspect 0.2-5)", [f"ribs/{rid}"]))
+        if rib.get("ui", {}).get("mode", "arch") not in RIB_MODES:
+            issues.append(Issue("E-DOC-0107", "error", f"Airbeam {rid} has an unknown spine mode", [f"ribs/{rid}"]))
+        if any(p[2] - p[3] < -1e-6 for p in rib.get("ui", {}).get("points", [])) and rib["ui"].get("mode") == "free":
+            issues.append(Issue("W-DOC-0108", "warning", f"Airbeam {rid} goes below the ground", [f"ribs/{rid}"]))
     for cid, ch in d["chambers"].items():
         if not any(m.startswith("ribs/") and m[5:] in d["ribs"] for m in ch["members"]):
             issues.append(Issue("E-DOC-0201", "error", f"Chamber {cid} is not enclosed by any airbeam", [f"chambers/{cid}"]))
@@ -159,6 +275,12 @@ def validate(d: dict[str, Any]) -> list[Issue]:
             issues.append(Issue("E-DOC-0303", "error", f"Flap {fid} joins an airbeam to itself", [f"flaps/{fid}"]))
         if fl["fabric_id"] not in d["fabrics"]:
             issues.append(Issue("E-DOC-0304", "error", f"Flap {fid} refers to a missing fabric", [f"flaps/{fid}"]))
+        att = fl.get("attach", {})
+        if att.get("mode", "continuous") not in ATTACH_MODES or int(att.get("count", 2)) < 2:
+            issues.append(Issue("E-DOC-0305", "error", f"Flap {fid}: attachment needs a valid mode and at least 2 points", [f"flaps/{fid}"]))
+        fe = fl.get("free_edge", {})
+        if fe.get("shape", "straight") not in EDGE_SHAPES or not (0.0 <= float(fe.get("depth", 0)) <= 0.45):
+            issues.append(Issue("E-DOC-0306", "error", f"Flap {fid}: free edge depth must be 0-45 %", [f"flaps/{fid}"]))
     for vid, v in d["valves"].items():
         for end in (v["a"], v["b"]):
             if end != "atm" and end not in d["chambers"]:
@@ -268,21 +390,35 @@ class _Commands:
     """Command implementations, mixed into CommandStore."""
 
     @mutating
-    def cmd_add_chamber(self, plan: list[list[float]], radius: float = 0.15, arch_height: float = 0.0,
+    def cmd_add_chamber(self, plan: list[list[float]] = (), radius: float = 0.15, arch_height: float = 0.0,
                         fabric: str = DEFAULT_CHAMBER_FABRIC, name: str | None = None,
-                        pump: bool = True, target: float = 3000.0) -> dict[str, str]:
-        """Draw an airbeam in plan view: creates Rib + Chamber (+ Pump)."""
+                        pump: bool = True, target: float = 3000.0, smooth: bool = False,
+                        points: list[list[float]] | None = None, section: dict[str, Any] | None = None) -> dict[str, str]:
+        """Draw an airbeam in plan view: creates Rib + Chamber (+ Pump).
+        Advanced: ``points`` = [[x, y, z, r], ...] gives a free 3D spine with a radius per point;
+        ``smooth`` passes a spline through the points; ``section`` sets the cross-section."""
         if radius <= 0:
             raise CommandError("E-UI-0005", "radius must be positive")
+        if points is not None:
+            if len(points) < 2 or any(len(p) != 4 for p in points):
+                raise CommandError("E-UI-0018", "points must be a list of [x, y, z, r] with at least 2 entries")
+            cps, mode = [[float(v) for v in p] for p in points], "free"
+        else:
+            if len(plan) < 2:
+                raise CommandError("E-UI-0001", "a spine needs at least 2 points")
+            cps, mode = [[float(p[0]), float(p[1]), radius, radius] for p in plan], "arch"
+        sec = default_section()
+        sec.update(section or {})
         fab = self._ensure_fabric(fabric)
         cid = self._new_id("chambers", "c")
         rid = self._new_id("ribs", "beam")
-        spine = spine_from_plan(plan, radius, arch_height)
-        self.design["ribs"][rid] = {
-            "id": rid, "fabric_id": fab, "chamber_id": cid, "spine": spine,
-            "radius": [radius] * len(spine), "caps": "dome", "segments": None,
-            "ui": {"plan": [list(map(float, p)) for p in plan], "arch_height": arch_height},
+        rib = {
+            "id": rid, "fabric_id": fab, "chamber_id": cid, "spine": [], "radius": [],
+            "caps": "dome", "segments": None, "section": sec,
+            "ui": {"points": cps, "arch_height": arch_height, "mode": mode, "smooth": bool(smooth)},
         }
+        derive_rib(rib)
+        self.design["ribs"][rid] = rib
         self.design["chambers"][cid] = {
             "id": cid, "name": name or f"Chamber {cid[1:]}",
             "gas": {"p_gauge_init": 0.0, "T_K": 293.15, "model": "isothermal", "gamma": 1.4},
@@ -300,8 +436,11 @@ class _Commands:
     @mutating
     def cmd_add_flap(self, a: str, b: str, span_a: list[float] = (0.15, 0.85), span_b: list[float] | None = None,
                      fabric: str = DEFAULT_FLAP_FABRIC, ease: float = 0.0, grain_angle: float = 0.0,
-                     pretension: float = 0.0) -> dict[str, str]:
-        """A fabric flap sewn between two airbeams (H2). ``a``/``b`` are rib ids."""
+                     pretension: float = 0.0, attach: dict[str, Any] | None = None,
+                     free_edge: dict[str, Any] | None = None, side_a: float = 0.0, side_b: float = 0.0) -> dict[str, str]:
+        """A fabric flap sewn between two airbeams (H2). ``a``/``b`` are rib ids.
+        Advanced: ``attach`` {mode: continuous|points, count}, ``free_edge`` {shape: straight|scallop, depth},
+        ``side_a``/``side_b`` = angle (rad) of the seam around each tube, 0 = facing the other tube, + = upwards."""
         for r in (a, b):
             if r not in self.design["ribs"]:
                 raise CommandError("E-UI-0006", f"no airbeam {r!r}")
@@ -312,11 +451,15 @@ class _Commands:
         span_b = list(span_b) if span_b is not None else list(span_a)
         self.design["flaps"][fid] = {
             "id": fid, "fabric_id": fab,
-            "a": {"rib": a, "span": [float(span_a[0]), float(span_a[1])]},
-            "b": {"rib": b, "span": [float(span_b[0]), float(span_b[1])]},
+            "a": {"rib": a, "span": [float(span_a[0]), float(span_a[1])], "side": float(side_a)},
+            "b": {"rib": b, "span": [float(span_b[0]), float(span_b[1])], "side": float(side_b)},
             "ease": float(ease), "grain_angle": float(grain_angle), "pretension": float(pretension),
-            "seam_kind": "sew",
+            "seam_kind": "sew", **default_flap_extras(),
         }
+        if attach:
+            self.design["flaps"][fid]["attach"].update(attach)
+        if free_edge:
+            self.design["flaps"][fid]["free_edge"].update(free_edge)
         return {"flap": fid}
 
     @mutating
@@ -347,14 +490,31 @@ class _Commands:
             raise CommandError("E-UI-0010", "ids are not editable")
         # Derived fields: editing a rib's radius/arch re-derives the spine.
         if section == "ribs" and keys[0] in ("radius", "arch_height"):
-            r = float(value) if keys[0] == "radius" else ent["radius"][0]
-            h = float(value) if keys[0] == "arch_height" else ent["ui"]["arch_height"]
-            if r <= 0:
-                raise CommandError("E-UI-0005", "radius must be positive")
-            ent["ui"]["arch_height"] = h
-            ent["spine"] = spine_from_plan(ent["ui"]["plan"], r, h)
-            ent["radius"] = [r] * len(ent["spine"])
+            if keys[0] == "radius":
+                if float(value) <= 0:
+                    raise CommandError("E-UI-0005", "radius must be positive")
+                for p in ent["ui"]["points"]:
+                    if ent["ui"]["mode"] == "free":
+                        p[2] += float(value) - p[3]  # keep the tube on the same support
+                    p[3] = float(value)
+            else:
+                ent["ui"]["arch_height"] = float(value)
+            derive_rib(ent)
             return None
+        if section == "ribs" and keys == ["ui", "mode"]:
+            if value not in RIB_MODES:
+                raise CommandError("E-UI-0019", f"unknown spine mode {value!r}")
+            if value == "free" and ent["ui"]["mode"] == "arch":
+                bake_arch_heights(ent)
+            ent["ui"]["mode"] = value
+            derive_rib(ent)
+            return None
+        if section == "ribs" and keys[0] == "section" and keys[-1] == "shape" and value not in SECTION_SHAPES:
+            raise CommandError("E-UI-0020", f"unknown section shape {value!r}")
+        if section == "flaps" and keys[-1] == "mode" and keys[0] == "attach" and value not in ATTACH_MODES:
+            raise CommandError("E-UI-0021", f"unknown attachment mode {value!r}")
+        if section == "flaps" and keys == ["free_edge", "shape"] and value not in EDGE_SHAPES:
+            raise CommandError("E-UI-0022", f"unknown edge shape {value!r}")
         if keys == ["fabric_id"] and value in FABRIC_PRESETS:
             self._ensure_fabric(value)  # choosing a preset adds it to the document
         if section == "fabrics" and keys[0] == "preset":
@@ -374,15 +534,26 @@ class _Commands:
         if isinstance(old, (int, float)) and not isinstance(old, bool) and value is not None:
             value = float(value)
         tgt[keys[-1]] = value
+        if section == "ribs":
+            derive_rib(ent)
         return None
 
     @mutating
     def cmd_set_plan(self, rib: str, plan: list[list[float]]) -> None:
         """Move spine points in plan view (2D drag)."""
         _, _, ent = self._get(f"ribs/{rib}")
-        ent["ui"]["plan"] = [list(map(float, p)) for p in plan]
-        ent["spine"] = spine_from_plan(ent["ui"]["plan"], ent["radius"][0], ent["ui"]["arch_height"])
-        ent["radius"] = [ent["radius"][0]] * len(ent["spine"])
+        old = ent["ui"]["points"]
+        ent["ui"]["points"] = [[float(p[0]), float(p[1]), *old[min(i, len(old) - 1)][2:]] for i, p in enumerate(plan)]
+        derive_rib(ent)
+
+    @mutating
+    def cmd_set_points(self, rib: str, points: list[list[float]]) -> None:
+        """Advanced spine editor: full control-point list [[x, y, z, r], ...] (z used in 'free' mode)."""
+        _, _, ent = self._get(f"ribs/{rib}")
+        if len(points) < 2 or any(len(p) != 4 for p in points):
+            raise CommandError("E-UI-0018", "points must be a list of [x, y, z, r] with at least 2 entries")
+        ent["ui"]["points"] = [[float(v) for v in p] for p in points]
+        derive_rib(ent)
 
     @mutating
     def cmd_delete(self, ref: str) -> list[str]:
@@ -435,6 +606,7 @@ class _Commands:
             raise CommandError("E-UI-0012", "not a Pneuma design")
         base = empty_design()
         base.update(copy.deepcopy(design))
+        normalize(base)
         self.design = base
         return content_hash(self.design)
 
@@ -494,7 +666,24 @@ def _tpl_drop_stitch(s: CommandStore) -> None:
         s.cmd_add_flap(a=ribs[i], b=ribs[i + 1], span_a=[0.02, 0.98])
 
 
+def _tpl_curved_canopy(s: CommandStore) -> None:
+    """Advanced showcase: free 3D curved beams, tapered radius, elliptic/pillow sections,
+    a flap tacked at points with scalloped free edges."""
+    def beam(y_mid, y_end, name, shape, aspect):
+        pts = [[-1.7, y_end, 0.09, 0.09], [-0.9, y_mid * 0.8, 0.95, 0.12], [0.0, y_mid, 1.35, 0.15],
+               [0.9, y_mid * 0.8, 0.95, 0.12], [1.7, y_end, 0.09, 0.09]]
+        return s.cmd_add_chamber(points=pts, smooth=True, name=name, section={"shape": shape, "aspect": aspect})
+    a = beam(-1.0, -1.4, "Front arch", "ellipse", 1.4)
+    b = beam(0.9, 1.4, "Back arch", "pillow", 1.6)
+    s.cmd_add_flap(a=a["rib"], b=b["rib"], span_a=[0.12, 0.88], ease=0.04,
+                   attach={"mode": "points", "count": 6}, free_edge={"shape": "scallop", "depth": 0.2},
+                   side_a=0.6, side_b=0.6)
+    s.cmd_add_chamber(plan=[[-1.6, -0.15], [-0.6, 0.35], [0.6, -0.35], [1.6, 0.15]], radius=0.07, smooth=True,
+                      name="Ground S", section={"shape": "rounded_rect", "aspect": 2.0, "corner": 0.3})
+
+
 TEMPLATES: dict[str, Callable[[CommandStore], None]] = {
+    "curved_canopy": _tpl_curved_canopy,
     "balloon": _tpl_balloon,
     "multi_chamber_arch": _tpl_multi_chamber_arch,
     "drop_stitch_raft": _tpl_drop_stitch,

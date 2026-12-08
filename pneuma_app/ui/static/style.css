@@ -140,3 +140,16 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .modal-body table { border-collapse: collapse; width: 100%; } .modal-body td { padding: 2px 6px; border-bottom: 1px solid var(--line); }
 #toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); background: var(--bg3); border: 1px solid var(--err); color: var(--fg); padding: 6px 12px; border-radius: 4px; z-index: 50; }
 #toast.ok { border-color: var(--accent); }
+
+.tack { fill: #ffd166; stroke: #16181b; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.ctrl-poly { fill: none; stroke: #ffd166; stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+#btn-advanced.on { background: var(--accent2); border-color: var(--accent2); color: #1a1205; }
+body.advanced .prop-grp { color: var(--accent); }
+table.cp { width: 100%; border-collapse: collapse; font-size: 11px; }
+table.cp th { color: var(--dim); font-weight: 500; text-align: left; padding: 1px 2px; }
+table.cp td { padding: 1px 2px; }
+table.cp input { width: 100%; padding: 1px 3px; }
+table.cp input:disabled { opacity: .45; }
+table.cp td.cp-btn { white-space: nowrap; }
+table.cp button { padding: 0 5px; font-size: 11px; }
+body.advanced { grid-template-columns: 210px 1fr 340px; }

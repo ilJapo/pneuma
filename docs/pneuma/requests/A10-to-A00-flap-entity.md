@@ -31,5 +31,11 @@ class Flap:
 Validazione proposta (già nel prototipo, `pneuma_app/ui/model.py`): `E-DOC-0301` costa mancante,
 `E-DOC-0302` tratto vuoto, `E-DOC-0303` lembo su una sola costa, `E-DOC-0304` tessuto mancante.
 
+## Aggiornamento (modalità Advanced)
+Il prototipo aggiunge anche: `Flap.attach = {mode: "continuous"|"points", count}`, `Flap.free_edge = {shape: "straight"|"scallop", depth}`,
+`FlapEdge.side` numerico (rad). E sulla `Rib`: `section = {shape: "circle"|"ellipse"|"pillow"|"rounded_rect", aspect, roll, corner}`
+(superellisse; `radius` = semi-altezza) e, solo lato UI, `ui = {points: [[x, y, z, r]], mode: "arch"|"free", smooth, arch_height}`
+da cui si ricavano `spine` e `radius` campionati di C2. Proposta: aggiungere `section` a C2 `Rib`.
+
 ## Adattatore locale nel frattempo
 Il prototipo tiene una sezione `flaps` nel documento con esattamente questi campi (`side` implicito = "facing").

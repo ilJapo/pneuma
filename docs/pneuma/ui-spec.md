@@ -51,6 +51,25 @@ apre l'elenco dei problemi e un clic seleziona l'oggetto colpevole.
 Scorciatoie: V/B/F/L/P strumenti · 1–5 stadi · Spazio run/pausa · Canc elimina · Esc annulla ·
 Ctrl+Z / Ctrl+Shift+Z · Ctrl+S salva · Home inquadra · rotella zoom, tasto centrale/destro pan in 2D.
 
+## 3b. Modalità Advanced (pulsante in alto a destra)
+Il pulsante **Advanced** mostra i controlli di forma avanzati; la scelta resta salvata nel browser.
+Le spine curve ("Curved spine") ci sono anche in modalità base: il nuovo airbeam di default è curvo.
+
+| Oggetto | Controllo | Cosa fa |
+|---|---|---|
+| Airbeam | **Mode**: *Plan + arch height* / *Free 3D* | in Free 3D ogni punto di controllo ha la sua altezza z (passando a Free le altezze dell'arco vengono copiate nei punti) |
+| Airbeam | **Curved spine** | spline (Catmull-Rom) che passa per i punti di controllo |
+| Airbeam | **Control points** (tabella x, y, z, r in cm) | raggio per punto = tubi rastremati/rigonfi; + inserisce, × elimina; "Taper ends", "Swell ends", "Even radius" |
+| Airbeam | **Cross-section**: Circle, Ellipse, Pillow, Rounded rectangle; Width/height, Roll, Corner round | sezioni non circolari (superellisse); Roll ruota la sezione attorno alla spina |
+| Pianta | Shift+clic sull'airbeam selezionato / doppio clic su una maniglia | aggiunge / toglie un punto di controllo |
+| Lembo | **Joined**: *Continuous seam* / *At points (tacks)* + numero di punti | il lembo è cucito di continuo oppure fissato solo in N punti: fra i punti il bordo è libero e si incurva |
+| Lembo | **Seam angle** per ciascun tubo | dove gira la cucitura attorno al tubo: 0° di fianco, +90° sopra, −90° sotto |
+| Lembo | **Free edges**: *Straight* / *Scalloped* + profondità | i lati liberi del lembo tagliati ad arco verso l'interno (anche nel cartamodello) |
+| Cartamodello | corpo del tubo sviluppato | la larghezza segue il perimetro locale della sezione (tubo rastremato ⇒ pezzo sagomato); tacche nei punti di fissaggio |
+
+Esempio pronto: **New → Curved canopy (advanced shapes)**: due archi 3D curvi e rastremati (sezione ellittica e a cuscino),
+un lembo fissato in 6 punti con lati smerlati, un tubo a S a sezione rettangolare arrotondata.
+
 ## 4. Cosa prendiamo dai software tessili e cosa è nostro
 
 | Da | Idea | Nel prototipo |
@@ -80,6 +99,9 @@ Niente asset, nomi o icone di CLO/Marvelous (RESEARCH §9): solo il flusso di la
 | **H8** | Margine di cucitura fisso 1,5 cm, grano lungo l'asse del tubo | valore tipico di sartoria, non verificato per teli tecnici | renderlo proprietà del tessuto/cucitura |
 | **H9** | Tutti i numeri dei preset di tessuto sono **segnaposto** (`TODO(source)`) | nessuna scheda tecnica ancora (RESEARCH §11.5) | sostituire con dati da datasheet; la UI mostra l'avviso |
 | **H10** | Tensione colorata: tubi `T = p·r` (formula verificata, PLAN §3.2); lembi = valore **inventato** proporzionale | solo per provare la mappa | A11 con le tensioni del solver |
+| **H12** | Sezione del tubo come **superellisse** (`rib.section`: shape, aspect, roll, corner); `radius` = semi-altezza, semi-larghezza = r·aspect | un solo modello copre cerchio, ellisse, cuscino, rettangolo arrotondato | richiesta `A10-to-A00-flap-entity.md` (§sezione); A02 deve generare la mesh vera |
+| **H13** | Cartamodello del corpo = **sviluppo approssimato** (larghezza = perimetro locale lungo la lunghezza d'arco); calotte = dischi di raggio P/4 | esatto per cilindri, buona prima stima per tubi poco rastremati e poco curvi | A08: appiattimento vero (le curve forti richiedono pinces/pezzi multipli) |
+| **H14** | Lembo "a punti": fra due fissaggi il bordo si accorcia e scende di una quantità fissa nella sim finta | solo visivo | solver reale (A05) con vincoli puntuali |
 | **H11** | Toolkit: **web locale** (SVG per il 2D, three.js r171 vendorizzato, nessun bundler) | raccomandazione del brief; testabile con Playwright | ADR 0002 (bozza): manca il confronto misurato con Polyscope/Qt |
 
 ## 6. Prossimi passi proposti

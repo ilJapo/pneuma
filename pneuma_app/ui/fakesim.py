@@ -54,6 +54,52 @@ def resample(spine: list[list[float]], n: int) -> list[tuple[float, float, float
     return out
 
 
+def resample_r(spine: list[list[float]], radius: list[float], n: int):
+    """Resample spine points and the radius attached to them at equal arc length."""
+    pts4 = [list(p) + [r] for p, r in zip(spine, radius)]
+    seg = [math.dist(pts4[i][:3], pts4[i + 1][:3]) for i in range(len(pts4) - 1)]
+    total = sum(seg) or 1e-9
+    out, i, acc = [], 0, 0.0
+    for k in range(n):
+        s = total * k / (n - 1)
+        while i < len(seg) - 1 and acc + seg[i] < s:
+            acc += seg[i]
+            i += 1
+        t = 0.0 if seg[i] == 0 else min(1.0, max(0.0, (s - acc) / seg[i]))
+        out.append([a + (b - a) * t for a, b in zip(pts4[i], pts4[i + 1])])
+    return [tuple(p[:3]) for p in out], [p[3] for p in out]
+
+
+def section_exponent(shape: str, corner: float) -> float:
+    """Superellipse exponent: 2 = ellipse; larger = boxier (pillow, rounded rectangle)."""
+    if shape == "pillow":
+        return 3.0
+    if shape == "rounded_rect":
+        return 2.5 + 10.0 * (1.0 - min(1.0, max(0.0, corner)))
+    return 2.0
+
+
+def section_point(th: float, a: float, b: float, n: float, roll: float = 0.0) -> tuple[float, float]:
+    c, s = math.cos(th), math.sin(th)
+    u = a * math.copysign(abs(c) ** (2.0 / n), c)
+    v = b * math.copysign(abs(s) ** (2.0 / n), s)
+    if roll:
+        cr, sr = math.cos(roll), math.sin(roll)
+        u, v = u * cr - v * sr, u * sr + v * cr
+    return u, v
+
+
+def _at(rings: list, u: float):
+    """Interpolate (centre, a, b) along a ring list at parameter u in [0, 1]."""
+    m = len(rings) - 1
+    x = min(max(u, 0.0), 1.0) * m
+    k = min(m - 1, int(x))
+    f = x - k
+    (c0, a0, b0), (c1, a1, b1) = rings[k], rings[k + 1]
+    return ((c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f),
+            a0 + (a1 - a0) * f, b0 + (b1 - b0) * f)
+
+
 def _smooth(x: float) -> float:
     x = min(1.0, max(0.0, x))
     return x * x * (3 - 2 * x)
@@ -178,50 +224,60 @@ class FakeSim:
         centers: dict[str, tuple[list, float, float]] = {}  # rib -> (centres, r_eff, fill)
 
         for rid, rib in d["ribs"].items():
+            sec = rib.get("section") or {"shape": "circle", "aspect": 1.0, "roll": 0.0, "corner": 0.35}
+            shape = sec.get("shape", "circle")
+            aspect = 1.0 if shape == "circle" else float(sec.get("aspect", 1.0))
+            roll = float(sec.get("roll", 0.0))
+            expo = section_exponent(shape, float(sec.get("corner", 0.35)))
             L = polyline_length(rib["spine"])
-            n = max(8, min(120, int(L / RING_SPACING) + 1))
-            base = resample(rib["spine"], n)
-            r0 = rib["radius"][0]
+            n = max(8, min(160, int(L / RING_SPACING) + 1))
+            base, rs = resample_r(rib["spine"], rib["radius"], n)
             fill = self._fill(rib["chamber_id"])
             s = _smooth(fill ** 0.5)
-            r_eff = r0 * (0.3 + 0.7 * s)
-            # Deflated beams collapse onto the ground; arch rises while filling.
-            cs = [(c[0], c[1], r_eff + (c[2] - r0) * s) for c in base]
-            centers[rid] = (cs, r_eff, fill)
+            grow = 0.3 + 0.7 * s
+            squash = 0.35 + 0.65 * s          # deflated tubes lie flat
+            # Deflated beams collapse onto the ground; arches rise while filling.
+            cs = [(c[0], c[1], r * grow * squash + (c[2] - r) * s) for c, r in zip(base, rs)]
+            rings = []                         # (centre, half-width a, half-height b) per ring
             p = self.p.get(rib["chamber_id"], 0.0)
-            tension = p * r0  # hoop tension T = p r, N/m (PLAN §3.2)
             ei = len(ent)
             ent.append(f"ribs/{rid}")
             v0 = len(pos) // 3
             for k, c in enumerate(cs):
                 t = _norm(_sub(cs[min(k + 1, n - 1)], cs[max(k - 1, 0)]))
                 up = (0.0, 0.0, 1.0) if abs(t[2]) < 0.95 else (1.0, 0.0, 0.0)
-                nrm = _norm(_cross(up, t))
-                bin_ = _cross(t, nrm)
+                nrm = _norm(_cross(up, t))      # horizontal, across the beam
+                bin_ = _cross(t, nrm)           # roughly up
+                a = rs[k] * grow * aspect
+                b = rs[k] * grow * squash
+                rings.append((c, a, b))
+                tension = p * rs[k] * max(1.0, aspect) ** 0.5  # T = p r (PLAN 3.2); flattening raises it (illustrative)
                 for j in range(RING_SEGMENTS):
                     th = 2 * math.pi * j / RING_SEGMENTS
                     wob = 1.0 + (1.0 - s) * 0.18 * math.sin(3 * th + 0.7 * k)  # floppy when deflated
-                    q = _add(c, _add(_mul(nrm, math.cos(th) * r_eff * wob), _mul(bin_, math.sin(th) * r_eff * wob)))
-                    pos.extend(q)
+                    u, v = section_point(th, a * wob, b * wob, expo, roll)
+                    pos.extend(_add(c, _add(_mul(nrm, u), _mul(bin_, v))))
                     val.append(tension)
                     ent_of_vertex.append(ei)
+            centers[rid] = (rings, fill)
             for k in range(n - 1):
                 for j in range(RING_SEGMENTS):
-                    a = v0 + k * RING_SEGMENTS + j
-                    b = v0 + k * RING_SEGMENTS + (j + 1) % RING_SEGMENTS
-                    idx.extend((a, a + RING_SEGMENTS, b, b, a + RING_SEGMENTS, b + RING_SEGMENTS))
-            # dome caps: fan to a pole pushed out along the tangent
-            for end, k in ((0, 0), (1, n - 1)):
-                t = _norm(_sub(cs[min(k + 1, n - 1)], cs[max(k - 1, 0)]))
-                pole = _add(cs[k], _mul(t, (r_eff * 0.8) * (1 if end else -1)))
-                pi_ = len(pos) // 3
-                pos.extend(pole)
-                val.append(tension * 0.5)  # sphere cap T = p r / 2
-                ent_of_vertex.append(ei)
-                for j in range(RING_SEGMENTS):
-                    a = v0 + k * RING_SEGMENTS + j
-                    b = v0 + k * RING_SEGMENTS + (j + 1) % RING_SEGMENTS
-                    idx.extend((pi_, b, a) if end else (pi_, a, b))
+                    a_ = v0 + k * RING_SEGMENTS + j
+                    b_ = v0 + k * RING_SEGMENTS + (j + 1) % RING_SEGMENTS
+                    idx.extend((a_, a_ + RING_SEGMENTS, b_, b_, a_ + RING_SEGMENTS, b_ + RING_SEGMENTS))
+            if rib.get("caps", "dome") != "none":
+                for end, k in ((0, 0), (1, n - 1)):
+                    t = _norm(_sub(cs[min(k + 1, n - 1)], cs[max(k - 1, 0)]))
+                    depth = 0.8 if rib.get("caps", "dome") == "dome" else 0.02
+                    pole = _add(cs[k], _mul(t, (rs[k] * grow * depth) * (1 if end else -1)))
+                    pi_ = len(pos) // 3
+                    pos.extend(pole)
+                    val.append(p * rs[k] * 0.5)  # sphere cap T = p r / 2
+                    ent_of_vertex.append(ei)
+                    for j in range(RING_SEGMENTS):
+                        a_ = v0 + k * RING_SEGMENTS + j
+                        b_ = v0 + k * RING_SEGMENTS + (j + 1) % RING_SEGMENTS
+                        idx.extend((pi_, b_, a_) if end else (pi_, a_, b_))
 
         for fid, fl in d["flaps"].items():
             ca = centers.get(fl["a"]["rib"])
@@ -230,38 +286,58 @@ class FakeSim:
                 continue
             ei = len(ent)
             ent.append(f"flaps/{fid}")
-            cols = max(8, min(80, int(len(ca[0]) * (fl["a"]["span"][1] - fl["a"]["span"][0])) + 2))
-            ea = _span_points(ca[0], fl["a"]["span"], cols)
-            eb = _span_points(cb[0], fl["b"]["span"], cols)
-            fill = min(ca[2], cb[2])
+            att = fl.get("attach", {"mode": "continuous", "count": 5})
+            fe = fl.get("free_edge", {"shape": "straight", "depth": 0.0})
+            sa, sb = float(fl["a"].get("side", 0.0)), float(fl["b"].get("side", 0.0))
+            span_len = 0.5 * ((fl["a"]["span"][1] - fl["a"]["span"][0]) * len(ca[0]) +
+                              (fl["b"]["span"][1] - fl["b"]["span"][0]) * len(cb[0])) * RING_SPACING
+            cols = max(12, min(90, int(span_len / 0.04) + 2))
+            fill = min(ca[1], cb[1])
             stiff = float(self.store.controls.get(f"fabric.{fl['fabric_id']}.stiff", 1.0))
             taut = _smooth(fill) * min(1.0, 0.6 + 0.4 * stiff)
             p_avg = 0.5 * (self.p.get(d["ribs"][fl["a"]["rib"]]["chamber_id"], 0.0) +
                            self.p.get(d["ribs"][fl["b"]["rib"]]["chamber_id"], 0.0))
             r_avg = 0.5 * (d["ribs"][fl["a"]["rib"]]["radius"][0] + d["ribs"][fl["b"]["rib"]]["radius"][0])
+            pointed = att.get("mode") == "points"
+            count = max(2, int(att.get("count", 5)))
             v0 = len(pos) // 3
-            for i in range(cols):
-                pa, pb = ea[i], eb[i]
-                hd = _norm((pb[0] - pa[0], pb[1] - pa[1], 0.0))
-                pa2 = _add(pa, _mul(hd, ca[1]))
-                pb2 = _sub(pb, _mul(hd, cb[1]))
-                width = math.dist(pa2, pb2)
-                sag = width * (0.04 + 0.25 * (1.0 - taut) + 0.6 * max(0.0, fl["ease"]))
-                for r in range(FLAP_ROWS + 1):
-                    v = r / FLAP_ROWS
-                    q = _add(_mul(pa2, 1 - v), _mul(pb2, v))
+            for r in range(FLAP_ROWS + 1):
+                v = r / FLAP_ROWS
+                for i in range(cols):
+                    w = i / (cols - 1)
+                    if fe.get("shape") == "scallop":
+                        # free ends cut as an inward arc: shrink the span in the middle rows
+                        shrink = min(0.3, float(fe.get("depth", 0.15)) * 0.6) * math.sin(math.pi * v)
+                        w = shrink + w * (1 - 2 * shrink)
+                    ua = fl["a"]["span"][0] + w * (fl["a"]["span"][1] - fl["a"]["span"][0])
+                    ub = fl["b"]["span"][0] + w * (fl["b"]["span"][1] - fl["b"]["span"][0])
+                    (cA, aA, bA), (cB, aB, bB) = _at(ca[0], ua), _at(cb[0], ub)
+                    hd = _norm((cB[0] - cA[0], cB[1] - cA[1], 0.0))
+                    pa = _add(cA, _add(_mul(hd, aA * math.cos(sa)), (0.0, 0.0, bA * math.sin(sa))))
+                    pb = _add(cB, _add(_mul(hd, -aB * math.cos(sb)), (0.0, 0.0, bB * math.sin(sb))))
+                    width = math.dist(pa, pb)
+                    g = abs(math.sin(math.pi * w * (count - 1))) if pointed else 0.0  # 0 at the tacks
+                    if pointed:
+                        # between tacks the edge is free: it pulls in and droops
+                        pull = (0.10 + 0.10 * (1 - taut)) * g
+                        pa, pb = _add(pa, _mul(_sub(pb, pa), pull)), _add(pb, _mul(_sub(pa, pb), pull))
+                        pa = (pa[0], pa[1], pa[2] - 0.05 * width * g)
+                        pb = (pb[0], pb[1], pb[2] - 0.05 * width * g)
+                    sag = width * (0.04 + 0.25 * (1.0 - taut) + 0.6 * max(0.0, fl["ease"]))
+                    q = _add(_mul(pa, 1 - v), _mul(pb, v))
                     q = (q[0], q[1], max(0.002, q[2] - sag * math.sin(math.pi * v)))
                     pos.extend(q)
-                    # ILLUSTRATIVE flap tension: share of the neighbours' hoop tension,
-                    # dropping with ease. Not physics (A11 will provide real maps).
-                    val.append(p_avg * r_avg * taut * (0.5 + 0.5 * math.sin(math.pi * v)) / (1.0 + 20 * max(0.0, fl["ease"])))
+                    # ILLUSTRATIVE flap tension (not physics; A11 will provide real maps):
+                    # share of the neighbours' hoop tension, concentrated at the tacks.
+                    conc = (1.0 + 1.5 * (1 - g) * (1 - math.sin(math.pi * v))) if pointed else 1.0
+                    val.append(p_avg * r_avg * taut * conc * (0.5 + 0.5 * math.sin(math.pi * v)) /
+                               (1.0 + 20 * max(0.0, fl["ease"])))
                     ent_of_vertex.append(ei)
-            for i in range(cols - 1):
-                for r in range(FLAP_ROWS):
-                    a = v0 + i * (FLAP_ROWS + 1) + r
-                    b = a + FLAP_ROWS + 1
-                    idx.extend((a, b, a + 1, a + 1, b, b + 1))
-
+            for r in range(FLAP_ROWS):
+                for i in range(cols - 1):
+                    a_ = v0 + r * cols + i
+                    b_ = a_ + cols
+                    idx.extend((a_, b_, a_ + 1, a_ + 1, b_, b_ + 1))
         tel: dict[str, float] = {"sim.t": self.t, "sim.fps": self._fps, "sim.ms": self._ms,
                                  "sim.run": 1.0 if self.running else 0.0}
         for cid in d["chambers"]:
@@ -270,8 +346,10 @@ class FakeSim:
             vol = 0.0
             for rid, rib in d["ribs"].items():
                 if rib["chamber_id"] == cid and rid in centers:
-                    cs, r_eff, _ = centers[rid]
-                    vol += math.pi * r_eff ** 2 * polyline_length([list(c) for c in cs])
+                    rings = centers[rid][0]
+                    for k in range(len(rings) - 1):
+                        (c0, a0, b0), (c1, a1, b1) = rings[k], rings[k + 1]
+                        vol += math.pi * 0.25 * (a0 + a1) * (b0 + b1) * math.dist(c0, c1)
             tel[f"chamber.{cid}.V"] = vol
             tel[f"chamber.{cid}.fill"] = self._fill(cid)
         maxv = max(val) if len(val) else 0.0
@@ -294,16 +372,3 @@ class FakeSim:
             if not self._frame or self._frame["rev"] != self.store.rev:
                 self._frame = self._build()
             return self._frame
-
-
-def _span_points(cs: list, span: list[float], n: int) -> list[tuple[float, float, float]]:
-    s0, s1 = span
-    m = len(cs) - 1
-    out = []
-    for i in range(n):
-        u = (s0 + (s1 - s0) * i / (n - 1)) * m
-        k = min(m - 1, int(u))
-        f = u - k
-        a, b = cs[k], cs[k + 1]
-        out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f))
-    return out

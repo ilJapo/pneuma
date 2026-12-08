@@ -65,10 +65,10 @@ $('sim-step').onclick = () => simAction('step');
 $('sim-reset').onclick = () => simAction('reset');
 
 // ---------------------------------------------------------------- menus
-$('menu-new').replaceChildren(...['empty', ...S.templates.length ? S.templates : ['balloon', 'multi_chamber_arch', 'drop_stitch_raft']].map(t => {
+$('menu-new').replaceChildren(...['empty', ...S.templates.length ? S.templates : ['balloon', 'multi_chamber_arch', 'drop_stitch_raft', 'curved_canopy']].map(t => {
   const b = document.createElement('button');
   b.textContent = { empty: 'Empty design', balloon: 'Balloon', multi_chamber_arch: 'Multi-chamber arch (3 beams + 2 flaps)',
-                    drop_stitch_raft: 'Drop-stitch raft (4 cells)' }[t] ?? t;
+                    drop_stitch_raft: 'Drop-stitch raft (4 cells)', curved_canopy: 'Curved canopy (advanced shapes)' }[t] ?? t;
   b.onclick = async () => { await cmd('new', { template: t }); await simAction('reset'); select(null); fitView(); render2d(); setTimeout(frameAll, 300); };
   return b;
 }));
@@ -111,6 +111,10 @@ function showExport() {
     S.tab2d = prev; render2d();
   };
 }
+
+function renderAdvanced() { $('btn-advanced').classList.toggle('on', S.advanced); document.body.classList.toggle('advanced', S.advanced); }
+$('btn-advanced').onclick = () => { S.advanced = !S.advanced; localStorage.setItem('pneuma.advanced', S.advanced ? '1' : '0'); renderAdvanced(); emit('advanced'); };
+renderAdvanced();
 
 $('btn-doctor').onclick = () => modal(`<h3>Doctor</h3>
   <table>
@@ -184,5 +188,5 @@ on('frame', renderStatus);
   renderTools(); renderStepper(); fitView(); render2d();
   $('sim-run').textContent = S.running ? '❚❚ Pause' : '▶ Inflate';
   setTimeout(frameAll, 400);
-  window.__pneuma = { S, cmd, select, setTool, goStep, simAction };   // for automated UI tests
+  window.__pneuma = { S, cmd, select, setTool, goStep, simAction, emit };   // for automated UI tests
 })();

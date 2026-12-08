@@ -2,6 +2,8 @@
 import { S, on, emit, cmd, select, entity, entityColor, chamberColor, UNITS, fmt, toast } from './state.js';
 import { toolOpts, patternPieces, SEAM_ALLOWANCE } from './view2d.js';
 
+const SHAPES = [['circle', 'Circle'], ['ellipse', 'Ellipse'], ['pillow', 'Pillow (flat sides)'], ['rounded_rect', 'Rounded rectangle']];
+
 const $ = id => document.getElementById(id);
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -109,7 +111,11 @@ function toolOptions() {
     return h('div', { class: 'row' }, h('label', {}, label), s, h('span'));
   };
   const presetOpts = Object.entries(S.presets).map(([id, p]) => [id, p.name]);
+  const chk = (k, label) => { const i = h('input', { type: 'checkbox', checked: !!o[k], onchange: () => { o[k] = i.checked; } });
+    return h('div', { class: 'row' }, h('label', {}, label), h('div', {}, i), h('span')); };
   if (S.tool === 'airbeam') box.push(grp('New airbeam'), num('radius', 'Radius', 'm'), num('arch_height', 'Arch height', 'm'),
+                                     chk('smooth', 'Curved spine'),
+                                     ...(S.advanced ? [sel('shape', 'Section', SHAPES), num('aspect', 'Width / height', 'none')] : []),
                                      num('target', 'Target p', 'Pa'), sel('fabric', 'Fabric', presetOpts),
                                      h('div', { class: 'note' }, 'Each airbeam gets its own chamber and pump. Set arch height to 0 for a straight tube on the ground.'));
   if (S.tool === 'flap') {
@@ -118,6 +124,8 @@ function toolOptions() {
     a.addEventListener('change', go); b.addEventListener('change', go);
     box.push(grp('New fabric flap'), sel('flap_fabric', 'Fabric', presetOpts),
              h('div', { class: 'row pair' }, h('label', {}, 'Span'), a, b, h('span', { class: 'unit' }, '%')),
+             ...(S.advanced ? [sel('attach_mode', 'Joined', [['continuous', 'Continuous seam'], ['points', 'At points (tacks)']]),
+                               num('attach_count', 'Points', 'none')] : []),
              h('div', { class: 'note' }, 'The flap is sewn along the facing sides of the two airbeams, over this part of their length.'));
   }
   if (S.tool === 'valve') box.push(grp('New valve'), sel('valve_kind', 'Kind', [['check', 'Check (one-way, first → second)'], ['open', 'Open (two-way)'], ['relief', 'Relief']]));
@@ -144,9 +152,13 @@ export function renderProps() {
   if (sec === 'ribs') {
     title.textContent = `Airbeam · ${id}`;
     const ch = S.design.chambers[e.chamber_id];
-    p.append(grp('Shape'), numField(ref, 'radius', 'Radius', 'm', e.radius[0]), numField(ref, 'arch_height', 'Arch height', 'm', e.ui.arch_height),
+    const free = e.ui.mode === 'free';
+    p.append(grp('Shape'), numField(ref, 'radius', free ? 'Radius (all)' : 'Radius', 'm', e.ui.points[0][3]),
+      ...(free ? [] : [numField(ref, 'arch_height', 'Arch height', 'm', e.ui.arch_height)]),
+      boolField(ref, 'ui.smooth', 'Curved spine', e.ui.smooth),
       selField(ref, 'caps', 'Ends', e.caps, [['dome', 'Dome'], ['flat', 'Flat'], ['none', 'Open']]),
       readout('Length', fmt(pieceLen(e) * 100, 1), 'cm'),
+      ...(S.advanced ? advancedRib(ref, e) : []),
       grp('Material'), selField(ref, 'fabric_id', 'Fabric', e.fabric_id, fabricOptions(e.fabric_id)),
       grp('Chamber'), h('div', { class: 'row' }, h('label', {}, 'Chamber'),
         h('button', { onclick: () => select(`chambers/${e.chamber_id}`) }, ch ? ch.name : e.chamber_id), h('span')),
@@ -166,8 +178,9 @@ export function renderProps() {
       selField(ref, 'seam_kind', 'Seam', e.seam_kind, [['sew', 'Sewn'], ['weld', 'Welded'], ['zip', 'Zip']]),
       grp('Fit'), numField(ref, 'ease', 'Ease', 'frac', e.ease), numField(ref, 'pretension', 'Pre-tension', 'Nm', e.pretension),
       numField(ref, 'grain_angle', 'Grain angle', 'rad', e.grain_angle),
+      ...(S.advanced ? advancedFlap(ref, e) : []),
       grp('Material'), selField(ref, 'fabric_id', 'Fabric', e.fabric_id, fabricOptions(e.fabric_id)),
-      piece ? h('div', { class: 'note' }, `Cut piece (P0): ${fmt(piece.top * 100, 1)} / ${fmt(piece.bottom * 100, 1)} × ${fmt(piece.h * 100, 1)} cm + ${SEAM_ALLOWANCE * 100} cm allowance`) : null,
+      piece ? h("div", { class: "note" }, `Cut piece (P0): ${piece.label} + ${SEAM_ALLOWANCE * 100} cm allowance`) : null,
       h('div', { class: 'btnrow' }, h('button', { onclick: () => { S.tab2d = 'pattern'; emit('tab2d'); } }, 'Show in pattern'), del));
   } else if (sec === 'fabrics') {
     title.textContent = `Fabric · ${e.name ?? id}`;
@@ -194,6 +207,54 @@ export function renderProps() {
     title.textContent = ref; p.append(h('pre', {}, JSON.stringify(e, null, 1)), h('div', { class: 'btnrow' }, del));
   }
 }
+// ---------------------------------------------------------------- Advanced (rib / flap)
+function advancedRib(ref, e) {
+  const rid = ref.slice(5); const free = e.ui.mode === 'free'; const sec = e.section;
+  const out = [grp('Spine (advanced)'),
+    selField(ref, 'ui.mode', 'Mode', e.ui.mode, [['arch', 'Plan + arch height'], ['free', 'Free 3D (height per point)']]),
+    grp('Cross-section'),
+    selField(ref, 'section.shape', 'Shape', sec.shape, SHAPES)];
+  if (sec.shape !== 'circle') out.push(numField(ref, 'section.aspect', 'Width / height', 'none', sec.aspect),
+                                       numField(ref, 'section.roll', 'Roll', 'rad', sec.roll));
+  if (sec.shape === 'rounded_rect') out.push(numField(ref, 'section.corner', 'Corner round', 'frac', sec.corner));
+  // control point table
+  out.push(grp('Control points'));
+  const pts = e.ui.points.map(q => q.slice());
+  const send = () => cmd('set_points', { rib: rid, points: pts });
+  const table = h('table', { class: 'cp' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'x'), h('th', {}, 'y'),
+    h('th', { title: free ? 'Height of the tube centre' : 'Set by the arch in this mode' }, 'z'), h('th', {}, 'r'), h('th', {}, '')));
+  pts.forEach((q, i) => {
+    const cell = (k, disabled) => {
+      const inp = h('input', { type: 'number', step: 1, value: +(q[k] * 100).toFixed(1), disabled });
+      inp.addEventListener('change', () => { const v = Number(inp.value) / 100; if (!Number.isFinite(v)) return; pts[i][k] = v; send(); });
+      return h('td', {}, inp);
+    };
+    const add = h('button', { title: 'Insert a point after this one', onclick: () => {
+      const n = pts[i + 1] ?? pts[i]; pts.splice(i + 1, 0, pts[i].map((v, k) => i + 1 < pts.length ? (v + n[k]) / 2 : v + (k === 0 ? 0.2 : 0))); send(); } }, '+');
+    const del = h('button', { title: 'Remove this point', disabled: pts.length <= 2, onclick: () => { pts.splice(i, 1); send(); } }, '×');
+    table.append(h('tr', {}, h('td', {}, String(i + 1)), cell(0), cell(1), cell(2, !free), cell(3), h('td', { class: 'cp-btn' }, add, del)));
+  });
+  out.push(table, h('div', { class: 'note' }, 'Values in cm. r = radius at the point (taper). Shift+click on the plan adds a point, double-click a handle removes it.'));
+  const scaleEnds = k => { pts[0][3] *= k; pts[pts.length - 1][3] *= k; send(); };
+  const even = () => { const r = pts.reduce((a, q) => a + q[3], 0) / pts.length; pts.forEach(q => { q[3] = r; }); send(); };
+  out.push(h('div', { class: 'btnrow' }, h('button', { onclick: () => scaleEnds(0.7) }, 'Taper ends'), h('button', { onclick: () => scaleEnds(1 / 0.7) }, 'Swell ends'),
+                                         h('button', { onclick: even }, 'Even radius')));
+  return out;
+}
+function advancedFlap(ref, e) {
+  const att = e.attach ?? { mode: 'continuous', count: 5 }; const fe = e.free_edge ?? { shape: 'straight', depth: 0.15 };
+  const out = [grp('Attachment (advanced)'),
+    selField(ref, 'attach.mode', 'Joined', att.mode, [['continuous', 'Continuous seam'], ['points', 'At points (tacks)']])];
+  if (att.mode === 'points') out.push(numField(ref, 'attach.count', 'Points', 'none', att.count, { step: 1 }));
+  out.push(numField(ref, 'a.side', `Seam angle ${e.a.rib}`, 'rad', e.a.side ?? 0),
+           numField(ref, 'b.side', `Seam angle ${e.b.rib}`, 'rad', e.b.side ?? 0),
+           h('div', { class: 'note' }, 'Seam angle: 0° = on the side facing the other tube, +90° = on top, −90° = underneath.'),
+           grp('Free edges'),
+           selField(ref, 'free_edge.shape', 'Ends', fe.shape, [['straight', 'Straight'], ['scallop', 'Scalloped (cut inwards)']]));
+  if (fe.shape === 'scallop') out.push(numField(ref, 'free_edge.depth', 'Depth', 'frac', fe.depth));
+  return out;
+}
+
 function pieceLen(rib) { let L = 0; for (let i = 1; i < rib.spine.length; i++) L += Math.hypot(...rib.spine[i].map((v, d) => v - rib.spine[i - 1][d])); return L; }
 function chamberLive(cid) {
   const t = S.telemetry;
@@ -280,5 +341,6 @@ export function renderLive() {
 on('design', () => { renderTree(); renderProps(); renderNetwork(); renderLive(); });
 on('select', () => { renderTree(); renderProps(); renderNetwork(); });
 on('tool', renderProps);
+on('advanced', renderProps);
 on('frame', updateNetworkLive);
 new ResizeObserver(renderNetwork).observe($('network'));

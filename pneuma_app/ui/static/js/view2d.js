@@ -9,7 +9,8 @@ const SNAP = 0.05;            // m, plan snapping grid (Alt disables)
 export const SEAM_ALLOWANCE = 0.015; // m, H8: fixed seam allowance for the P0 pattern
 
 export const toolOpts = { radius: 0.12, arch_height: 1.2, fabric: 'tpu-coated-nylon-70d', target: 3000,
-                          flap_fabric: 'ripstop-nylon-40d', span: [0.1, 0.9], valve_kind: 'check' };
+                          flap_fabric: 'ripstop-nylon-40d', span: [0.1, 0.9], valve_kind: 'check',
+                          smooth: true, shape: 'circle', aspect: 1.0, attach_mode: 'continuous', attach_count: 5 };
 
 // --- viewport (pan / zoom), shared by both tabs but remembered per tab -----------------
 const vp = { plan: { cx: 0, cy: 0, w: 6 }, pattern: { cx: 2, cy: -1, w: 7 } };
@@ -57,19 +58,20 @@ function spanPts(pts, span, n) {
   }
   return out;
 }
-function offsetPolyline(pts, r) {          // plan buffer of a polyline with round ends
+function offsetPolyline(pts, rr) {         // plan buffer of a polyline (width per point) with round ends
   const n = pts.length; const L = [], R = [];
+  const rad = i => Array.isArray(rr) ? rr[Math.min(i, rr.length - 1)] : rr;
   for (let i = 0; i < n; i++) {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; const r = rad(i);
     let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
     L.push([pts[i][0] - ty * r, pts[i][1] + tx * r]); R.push([pts[i][0] + ty * r, pts[i][1] - tx * r]);
   }
-  const cap = (c, from, sign) => {
+  const cap = (c, from, sign, r = rad(n - 1)) => {
     const out = []; const a0 = Math.atan2(from[1] - c[1], from[0] - c[0]);
     for (let k = 1; k < 8; k++) { const a = a0 + sign * Math.PI * k / 8; out.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
     return out;
   };
-  return [...L, ...cap(pts[n - 1], L[n - 1], -1), ...R.reverse(), ...cap(pts[0], R.at(-1), -1)];
+  return [...L, ...cap(pts[n - 1], L[n - 1], -1, rad(n - 1)), ...R.reverse(), ...cap(pts[0], R.at(-1), -1, rad(0))];
 }
 function distToPolyline(p, pts) {
   let best = Infinity;
@@ -80,17 +82,96 @@ function distToPolyline(p, pts) {
   }
   return best;
 }
+// --- cross-sections (same superellipse as fakesim.py) --------------------------------------
+export function sectionOf(rib) {
+  const s = rib.section ?? { shape: 'circle', aspect: 1, roll: 0, corner: 0.35 };
+  const aspect = s.shape === 'circle' ? 1 : s.aspect;
+  const n = s.shape === 'pillow' ? 3 : s.shape === 'rounded_rect' ? 2.5 + 10 * (1 - Math.min(1, Math.max(0, s.corner))) : 2;
+  return { ...s, aspect, n };
+}
+export function sectionOutline(sec, r, m = 64) {
+  const out = [];
+  for (let j = 0; j < m; j++) {
+    const th = 2 * Math.PI * j / m, c = Math.cos(th), sn = Math.sin(th);
+    let u = r * sec.aspect * Math.sign(c) * Math.abs(c) ** (2 / sec.n), v = r * Math.sign(sn) * Math.abs(sn) ** (2 / sec.n);
+    const cr = Math.cos(sec.roll || 0), sr = Math.sin(sec.roll || 0);
+    out.push([u * cr - v * sr, u * sr + v * cr]);
+  }
+  return out;
+}
+export function perimeter(sec, r) {
+  const o = sectionOutline(sec, r); let P = 0;
+  for (let i = 0; i < o.length; i++) P += Math.hypot(o[i][0] - o[(i + 1) % o.length][0], o[i][1] - o[(i + 1) % o.length][1]);
+  return P;
+}
+export const planHalfWidth = (sec, r) => Math.max(...sectionOutline(sec, r, 32).map(p => Math.abs(p[0])));
+function radiusAt(rib, u) {           // radius at arc-length fraction u of the sampled spine
+  const L = arcLength(rib.spine); let acc = 0;
+  for (let i = 1; i < rib.spine.length; i++) {
+    const d = dist(rib.spine[i - 1], rib.spine[i]);
+    if (acc + d >= u * L) { const f = d ? (u * L - acc) / d : 0; return rib.radius[i - 1] + (rib.radius[i] - rib.radius[i - 1]) * f; }
+    acc += d;
+  }
+  return rib.radius.at(-1);
+}
+const plan2 = rib => rib.spine.map(p => [p[0], p[1]]);
+
 export function flapPlanPolygon(fl) {
   const A = entity(`ribs/${fl.a.rib}`), B = entity(`ribs/${fl.b.rib}`);
   if (!A || !B) return null;
-  const n = 16; const ea = spanPts(A.ui.plan, fl.a.span, n), eb = spanPts(B.ui.plan, fl.b.span, n);
+  const n = 24; const ea = spanPts(plan2(A), fl.a.span, n), eb = spanPts(plan2(B), fl.b.span, n);
+  const secA = sectionOf(A), secB = sectionOf(B);
   const sa = [], sb = [];
+  const depth = fl.free_edge?.shape === 'scallop' ? Math.min(0.3, fl.free_edge.depth * 0.6) : 0;
   for (let i = 0; i < n; i++) {
     let dx = eb[i][0] - ea[i][0], dy = eb[i][1] - ea[i][1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-    sa.push([ea[i][0] + dx * A.radius[0], ea[i][1] + dy * A.radius[0]]);
-    sb.push([eb[i][0] - dx * B.radius[0], eb[i][1] - dy * B.radius[0]]);
+    const ua = fl.a.span[0] + (fl.a.span[1] - fl.a.span[0]) * i / (n - 1), ub = fl.b.span[0] + (fl.b.span[1] - fl.b.span[0]) * i / (n - 1);
+    const ra = radiusAt(A, ua) * secA.aspect * Math.cos(fl.a.side ?? 0), rb = radiusAt(B, ub) * secB.aspect * Math.cos(fl.b.side ?? 0);
+    sa.push([ea[i][0] + dx * ra, ea[i][1] + dy * ra]);
+    sb.push([eb[i][0] - dx * rb, eb[i][1] - dy * rb]);
   }
-  return [...sa, ...sb.reverse()];
+  if (!depth) return [...sa, ...sb.reverse()];
+  // scalloped free ends: bow each short side inwards
+  const bow = (p, q, inward) => { const out = []; for (let k = 1; k < 8; k++) { const t = k / 8, s = Math.sin(Math.PI * t);
+    out.push([p[0] + (q[0] - p[0]) * t + inward[0] * s, p[1] + (q[1] - p[1]) * t + inward[1] * s]); } return out; };
+  const inward = (from, to, L) => { const dx = to[0] - from[0], dy = to[1] - from[1], l = Math.hypot(dx, dy) || 1; return [dx / l * L, dy / l * L]; };
+  const Lspan = arcLength(sa) * depth;
+  const endSide = bow(sa.at(-1), sb.at(-1), inward(sa.at(-1), sa[0], Lspan));
+  const startSide = bow(sb[0], sa[0], inward(sa[0], sa.at(-1), Lspan));
+  return [...sa, ...endSide, ...sb.reverse(), ...startSide];
+}
+export function tackPoints(fl) {
+  if (fl.attach?.mode !== 'points') return [];
+  const A = entity(`ribs/${fl.a.rib}`), B = entity(`ribs/${fl.b.rib}`); if (!A || !B) return [];
+  const c = Math.max(2, fl.attach.count);
+  return [...spanPts(plan2(A), fl.a.span, c), ...spanPts(plan2(B), fl.b.span, c)];
+}
+
+export function catmullRom(pts, sub = 10) {
+  if (pts.length < 3) return pts.map(p => p.slice());
+  const out = []; const n = pts.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(i + 2, n - 1)];
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, t2 = t * t, t3 = t2 * t;
+      out.push(p1.map((b, d) => { const a = p0[d], c = p2[d], e = p3[d];
+        return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - e) * t2 + (-a + 3 * b - 3 * c + e) * t3); }));
+    }
+  }
+  out.push(pts[n - 1].slice()); return out;
+}
+async function removePoint(rid, i) {
+  const pts = S.design.ribs[rid].ui.points;
+  if (pts.length <= 2) { toast('An airbeam needs at least 2 points'); return; }
+  await cmd('set_points', { rib: rid, points: pts.filter((_, k) => k !== i) });
+}
+async function insertPoint(rid, p) {
+  const pts = S.design.ribs[rid].ui.points; let best = 0, bd = Infinity;
+  for (let i = 1; i < pts.length; i++) { const d = distToPolyline(p, [pts[i - 1], pts[i]]); if (d < bd) { bd = d; best = i; } }
+  const a = pts[best - 1], b = pts[best];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1)));
+  const np = [p[0], p[1], a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  await cmd('set_points', { rib: rid, points: [...pts.slice(0, best), np, ...pts.slice(best)] });
 }
 
 // --- interaction state -------------------------------------------------------------------
@@ -103,7 +184,7 @@ let mouse = [0, 0];
 function hitRib(p) {
   let best = null, bd = Infinity;
   for (const [rid, rib] of Object.entries(S.design.ribs)) {
-    const d = distToPolyline(p, rib.ui.plan) - rib.radius[0];
+    const d = distToPolyline(p, plan2(rib)) - planHalfWidth(sectionOf(rib), Math.max(...rib.radius));
     if (d < bd) { bd = d; best = rid; }
   }
   const tol = cur().w / 120;
@@ -126,7 +207,7 @@ function hitFlap(p) {
 const snap = (p, ev) => ev.altKey ? p : [Math.round(p[0] / SNAP) * SNAP, Math.round(p[1] / SNAP) * SNAP];
 
 const HINTS = {
-  select: 'Click to select · drag the yellow handles to reshape · middle/right-drag to pan, wheel to zoom',
+  select: 'Click to select · drag handles to reshape · Shift+click adds a point · double-click a handle removes it · middle/right-drag pans',
   airbeam: 'Click to place spine points · double-click or Enter to finish · Esc cancels · Alt = no snap',
   flap: 'Click the first airbeam, then the second: a fabric flap is sewn between them',
   valve: 'Click two airbeams to connect their chambers with a valve',
@@ -177,7 +258,7 @@ function renderPlan() {
   for (const v of Object.values(S.design.valves)) {
     const c = [v.a, v.b].map(cid => {
       const rib = Object.values(S.design.ribs).find(r => r.chamber_id === cid);
-      return rib ? resample(rib.ui.plan, 3)[1] : null;
+      return rib ? resample(plan2(rib), 3)[1] : null;
     });
     if (c[0] && c[1]) el('line', { x1: c[0][0], y1: -c[0][1], x2: c[1][0], y2: -c[1][1], class: 'valve-link' }, svg);
   }
@@ -189,23 +270,26 @@ function renderPlan() {
     pg.addEventListener('click', e => { if (S.tool === 'select') { select(ref); e.stopPropagation(); } });
     const mid = resample([poly[0], poly[Math.floor(poly.length / 2)]], 3)[1];
     el('text', { x: mid[0], y: -mid[1], class: 'label', 'font-size': fs, 'text-anchor': 'middle' }, svg).textContent = fid;
+    for (const t of tackPoints(fl)) el('circle', { cx: t[0], cy: -t[1], r: cur().w / 220, class: 'tack' }, svg);
   }
   // ribs
   for (const [rid, rib] of Object.entries(S.design.ribs)) {
     const ref = `ribs/${rid}`; const col = chamberColor(rib.chamber_id);
     const g = el('g', { class: 'rib' + (S.sel === ref || S.sel === `chambers/${rib.chamber_id}` ? ' sel' : ''), 'data-ref': ref }, svg);
-    const body = el('polygon', { points: P(offsetPolyline(rib.ui.plan, rib.radius[0])), class: 'rib-body', fill: col, stroke: col }, g);
+    const sec = sectionOf(rib);
+    const body = el('polygon', { points: P(offsetPolyline(plan2(rib), rib.radius.map(r => planHalfWidth(sec, r)))), class: 'rib-body', fill: col, stroke: col }, g);
     if (armed === rid) body.classList.add('armed');
-    el('polyline', { points: P(rib.ui.plan), class: 'rib-spine', stroke: col }, g);
+    el('polyline', { points: P(plan2(rib)), class: 'rib-spine', stroke: col }, g);
     const lp = rib.ui.plan[0];
     const ch = S.design.chambers[rib.chamber_id];
-    el('text', { x: lp[0], y: -lp[1] - rib.radius[0] - fs * 0.4, class: 'label', 'font-size': fs }, svg).textContent =
+    el('text', { x: lp[0], y: -lp[1] - planHalfWidth(sec, rib.radius[0]) - fs * 0.4, class: 'label', 'font-size': fs }, svg).textContent =
       `${rid} · ${ch ? ch.name : '?'}`;
   }
   // handles of the selected rib
   const selRib = S.sel?.startsWith('ribs/') ? S.sel.slice(5) : null;
   if (selRib && S.design.ribs[selRib] && S.tool === 'select') {
     const plan = drag?.rib === selRib ? drag.plan : S.design.ribs[selRib].ui.plan;
+    if (S.design.ribs[selRib].ui.smooth) el('polyline', { points: P(plan), class: 'ctrl-poly' }, svg);
     plan.forEach((p, i) => {
       const h = el('circle', { cx: p[0], cy: -p[1], r: cur().w / 140, class: 'handle' }, svg);
       h.addEventListener('pointerdown', e => {
@@ -213,13 +297,16 @@ function renderPlan() {
         e.stopPropagation(); svg.setPointerCapture(e.pointerId);
         drag = { rib: selRib, idx: i, plan: plan.map(q => q.slice()) };
       });
+      el('text', { x: p[0] + cur().w / 110, y: -p[1] - cur().w / 110, class: 'dim', 'font-size': fs * 0.8 }, svg).textContent = i + 1;
     });
     if (drag?.rib === selRib) el('polyline', { points: P(drag.plan), class: 'preview' }, svg);
   }
   // airbeam draft preview
   if (S.tool === 'airbeam' && draft.length) {
-    const pts = [...draft, snap(mouse, { altKey: false })];
-    el('polygon', { points: P(offsetPolyline(pts, toolOpts.radius)), class: 'rib-body', fill: '#3fb6a8', stroke: '#3fb6a8' }, svg);
+    const raw = [...draft, snap(mouse, { altKey: false })];
+    const pts = toolOpts.smooth ? catmullRom(raw) : raw;
+    const sec = sectionOf({ section: { shape: toolOpts.shape, aspect: toolOpts.aspect, roll: 0, corner: 0.35 } });
+    el('polygon', { points: P(offsetPolyline(pts, planHalfWidth(sec, toolOpts.radius))), class: 'rib-body', fill: '#3fb6a8', stroke: '#3fb6a8' }, svg);
     el('polyline', { points: P(pts), class: 'preview' }, svg);
     const L = arcLength(pts);
     el('text', { x: mouse[0] + fs, y: -mouse[1] - fs, class: 'dim', 'font-size': fs }, svg).textContent = `${(L * 100).toFixed(0)} cm`;
@@ -227,33 +314,68 @@ function renderPlan() {
 }
 
 // --- Pattern (P0) -------------------------------------------------------------------------
-// Cut pieces derived from the rest geometry. HYPOTHESES (ui-spec.md H7/H8):
-// an airbeam = one rectangle (length x circumference) + 2 round cap pieces
-// (flat disc, radius = quarter meridian pi*r/2, approximate); a flap = trapezoid whose
-// long edges are the sewn spans and whose height is the gap between the tubes x (1 + ease).
+// Cut pieces derived from the rest geometry. HYPOTHESES (ui-spec.md H7/H8/H13):
+// an airbeam body = developed tube: width along the length = local section perimeter
+// (exact for a cylinder, approximate for tapered/curved tubes); 2 caps = discs of radius P/4;
+// a flap = edges as long as the sewn spans, height = gap between the tube surfaces x (1 + ease),
+// free ends bowed inwards when scalloped. Outlines are local coords: x right, y down (negative).
 export function patternPieces() {
   const pieces = [];
   for (const [rid, rib] of Object.entries(S.design.ribs)) {
-    const L = arcLength(rib.spine), C = 2 * Math.PI * rib.radius[0];
-    const notches = Object.values(S.design.flaps).flatMap(fl =>
-      [fl.a, fl.b].filter(e => e.rib === rid).flatMap(e => e.span.map(s => s * L)));
-    pieces.push({ ref: `ribs/${rid}`, name: `${rid} body`, kind: 'rect', w: L, h: C, notches, grain: 0,
-                  fabric: rib.fabric_id, color: chamberColor(rib.chamber_id) });
-    for (const end of ['A', 'B'])
-      pieces.push({ ref: `ribs/${rid}`, name: `${rid} cap ${end}`, kind: 'disc', r: Math.PI * rib.radius[0] / 2,
-                    fabric: rib.fabric_id, color: chamberColor(rib.chamber_id) });
+    const sec = sectionOf(rib); const L = arcLength(rib.spine); const K = 40;
+    const prof = []; for (let k = 0; k <= K; k++) prof.push([L * k / K, perimeter(sec, radiusAt(rib, k / K))]);
+    const Pmax = Math.max(...prof.map(q => q[1]));
+    const outline = [...prof.map(([s, P]) => [s, -(Pmax - P) / 2]), ...prof.slice().reverse().map(([s, P]) => [s, -(Pmax + P) / 2])];
+    const notches = Object.values(S.design.flaps).flatMap(fl => [fl.a, fl.b].filter(e => e.rib === rid).flatMap(e => {
+      const c = Math.max(2, fl.attach?.count ?? 2);
+      const fr = fl.attach?.mode === 'points' ? Array.from({ length: c }, (_, i) => e.span[0] + (e.span[1] - e.span[0]) * i / (c - 1)) : e.span;
+      return fr.map(u => u * L);
+    }));
+    pieces.push({ ref: `ribs/${rid}`, name: `${rid} body`, outline, w: L, h: Pmax, notches, grain: 0,
+                  label: `${(L * 100).toFixed(1)} cm · max ${(Pmax * 100).toFixed(1)}`, fabric: rib.fabric_id, color: chamberColor(rib.chamber_id) });
+    if (rib.caps !== 'none')
+      for (const [end, u] of [['A', 0], ['B', 1]])
+        pieces.push({ ref: `ribs/${rid}`, name: `${rid} cap ${end}`, kind: 'disc', r: perimeter(sec, radiusAt(rib, u)) / 4,
+                      fabric: rib.fabric_id, color: chamberColor(rib.chamber_id) });
   }
   for (const [fid, fl] of Object.entries(S.design.flaps)) {
     const A = S.design.ribs[fl.a.rib], B = S.design.ribs[fl.b.rib]; if (!A || !B) continue;
-    const ea = spanPts(A.spine, fl.a.span, 24), eb = spanPts(B.spine, fl.b.span, 24);
+    const sA = sectionOf(A), sB = sectionOf(B); const N = 24;
+    const ea = spanPts(A.spine, fl.a.span, N), eb = spanPts(B.spine, fl.b.span, N);
     let gap = 0;
-    for (let i = 0; i < 24; i++) gap += Math.max(0.01, dist(ea[i], eb[i]) - A.radius[0] - B.radius[0]);
-    gap = gap / 24 * (1 + fl.ease);
-    pieces.push({ ref: `flaps/${fid}`, name: fid, kind: 'trap', top: arcLength(ea), bottom: arcLength(eb), h: gap,
-                  grain: fl.grain_angle, fabric: fl.fabric_id, color: '#c9cfd6' });
+    for (let i = 0; i < N; i++) {
+      const ra = radiusAt(A, fl.a.span[0] + (fl.a.span[1] - fl.a.span[0]) * i / (N - 1));
+      const rb = radiusAt(B, fl.b.span[0] + (fl.b.span[1] - fl.b.span[0]) * i / (N - 1));
+      gap += Math.max(0.01, dist(ea[i], eb[i]) - ra * sA.aspect * Math.cos(fl.a.side ?? 0) - rb * sB.aspect * Math.cos(fl.b.side ?? 0));
+    }
+    const h = gap / N * (1 + fl.ease); const top = arcLength(ea), bottom = arcLength(eb), wmax = Math.max(top, bottom);
+    const it = (wmax - top) / 2, ib = (wmax - bottom) / 2;
+    const bowD = fl.free_edge?.shape === 'scallop' ? Math.min(0.3, fl.free_edge.depth * 0.6) * (top + bottom) / 2 : 0;
+    const side = (p, q, dir) => { const o = []; for (let k = 1; k < 10; k++) { const t = k / 10;
+      o.push([p[0] + (q[0] - p[0]) * t + dir * bowD * Math.sin(Math.PI * t), p[1] + (q[1] - p[1]) * t]); } return o; };
+    const c0 = [it, 0], c1 = [it + top, 0], c2 = [ib + bottom, -h], c3 = [ib, -h];
+    const outline = [c0, c1, ...side(c1, c2, -1), c2, c3, ...side(c3, c0, +1)];
+    const cnt = fl.attach?.mode === 'points' ? Math.max(2, fl.attach.count) : 0;
+    const notches = cnt ? Array.from({ length: cnt }, (_, i) => it + top * i / (cnt - 1)) : [];
+    pieces.push({ ref: `flaps/${fid}`, name: fid, outline, w: wmax, h, notches, grain: fl.grain_angle,
+                  label: `${(top * 100).toFixed(1)} / ${(bottom * 100).toFixed(1)} × ${(h * 100).toFixed(1)} cm`,
+                  fabric: fl.fabric_id, color: '#c9cfd6', top, bottom });
   }
   return pieces;
 }
+
+function offsetClosed(poly, d) {        // outward offset of a closed polygon (miter, clamped)
+  let area = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  const sgn = area > 0 ? 1 : -1; const n = poly.length; const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = poly[(i - 1 + n) % n], b = poly[i], c = poly[(i + 1) % n];
+    const n1 = norm2([(b[1] - a[1]) * sgn, -(b[0] - a[0]) * sgn]), n2 = norm2([(c[1] - b[1]) * sgn, -(c[0] - b[0]) * sgn]);
+    const m = norm2([n1[0] + n2[0], n1[1] + n2[1]]); const k = Math.min(3, 1 / Math.max(0.3, m[0] * n1[0] + m[1] * n1[1]));
+    out.push([b[0] + m[0] * d * k, b[1] + m[1] * d * k]);
+  }
+  return out;
+}
+const norm2 = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
 
 let patternBounds = null;
 function renderPattern() {
@@ -261,44 +383,31 @@ function renderPattern() {
   let minY = 0;
   const fs = fontSize(); const SA = SEAM_ALLOWANCE;
   const pieces = patternPieces();
-  const sheetW = Math.max(3, ...pieces.map(p => (p.w ?? p.top ?? 0) + 4 * SA));
+  const sheetW = Math.max(3, ...pieces.map(p => (p.w ?? 0) + 4 * SA));
   let x = 0, y = 0, rowH = 0; const gapX = 0.12, gapY = 0.18;
   for (const p of pieces) {
-    const w = (p.kind === 'rect' ? p.w : p.kind === 'disc' ? 2 * p.r : Math.max(p.top, p.bottom)) + 2 * SA;
-    const h = (p.kind === 'rect' ? p.h : p.kind === 'disc' ? 2 * p.r : p.h) + 2 * SA;
+    const w = (p.kind === 'disc' ? 2 * p.r : p.w) + 2 * SA;
+    const h = (p.kind === 'disc' ? 2 * p.r : p.h) + 2 * SA;
     if (x > 0 && x + w > sheetW) { x = 0; y -= rowH + gapY; rowH = 0; }
     const g = el('g', { 'data-ref': p.ref }, svg);
     const cls = 'piece' + (S.sel === p.ref ? ' sel' : '');
-    const ox = x + SA, oy = y - SA;  // top-left of the net shape (y grows up in world, we go down)
-    let net, cut;
-    if (p.kind === 'rect') {
-      net = [[ox, oy], [ox + p.w, oy], [ox + p.w, oy - p.h], [ox, oy - p.h]];
-      cut = [[x, y], [x + w, y], [x + w, y - h], [x, y - h]];
-    } else if (p.kind === 'disc') {
+    const ox = x + SA, oy = y - SA;
+    if (p.kind === 'disc') {
       const c = [x + w / 2, y - h / 2];
       el('circle', { cx: c[0], cy: -c[1], r: p.r + SA, class: cls, fill: p.color, stroke: p.color }, g);
       el('circle', { cx: c[0], cy: -c[1], r: p.r, class: 'seamline' }, g);
     } else {
-      const wmax = Math.max(p.top, p.bottom); const it = (wmax - p.top) / 2, ib = (wmax - p.bottom) / 2;
-      net = [[ox + it, oy], [ox + it + p.top, oy], [ox + ib + p.bottom, oy - p.h], [ox + ib, oy - p.h]];
-      cut = [[net[0][0] - SA, y], [net[1][0] + SA, y], [net[2][0] + SA, y - h], [net[3][0] - SA, y - h]];
-    }
-    if (net) {
-      el('polygon', { points: P(cut), class: cls, fill: p.color, stroke: p.color }, g);
+      const net = p.outline.map(([u, v]) => [ox + u, oy + v]);
+      el('polygon', { points: P(offsetClosed(net, SA)), class: cls, fill: p.color, stroke: p.color }, g);
       el('polygon', { points: P(net), class: 'seamline' }, g);
-      // grain line (warp direction), rotated by grain angle
-      const c = [(net[0][0] + net[2][0]) / 2, (net[0][1] + net[2][1]) / 2];
-      const gl = Math.min(p.h, (p.w ?? p.top)) * 0.35; const a = p.grain || 0;
+      const c = [ox + p.w / 2, oy - p.h / 2];
+      const gl = Math.min(p.h, p.w) * 0.35; const a = p.grain || 0;
       const dx = Math.cos(a) * gl, dy = Math.sin(a) * gl;
       el('line', { x1: c[0] - dx, y1: -(c[1] - dy), x2: c[0] + dx, y2: -(c[1] + dy), class: 'grain' }, g);
-      // dimensions
-      const top = p.kind === 'rect' ? p.w : p.top;
-      el('text', { x: (net[0][0] + net[1][0]) / 2, y: -oy - fs * 0.35, class: 'dim', 'font-size': fs * 0.85, 'text-anchor': 'middle' }, g)
-        .textContent = `${(top * 100).toFixed(1)} cm`;
-      el('text', { x: net[1][0] + SA + fs * 0.2, y: -(oy - p.h / 2), class: 'dim', 'font-size': fs * 0.85 }, g)
-        .textContent = `${(p.h * 100).toFixed(1)}`;
-      // flap attachment notches on airbeam bodies
-      for (const n of p.notches ?? []) el('line', { x1: ox + n, y1: -oy, x2: ox + n, y2: -oy - SA * 1.6, class: 'notch' }, g);
+      el('text', { x: ox + p.w / 2, y: -oy - fs * 0.35, class: 'dim', 'font-size': fs * 0.85, 'text-anchor': 'middle' }, g).textContent = p.label;
+      const topY = s => { let best = 0, bd = Infinity;
+        for (const q of p.outline) { const d = Math.abs(q[0] - s); if (q[1] >= -p.h / 2 && d < bd) { bd = d; best = q[1]; } } return best; };
+      for (const n of p.notches ?? []) { const yy = oy + topY(n); el('line', { x1: ox + n, y1: -yy, x2: ox + n, y2: -yy - SA * 1.6, class: 'notch' }, g); }
     }
     el('text', { x: x, y: -(y - h) + fs * 1.1, class: 'label', 'font-size': fs }, g).textContent =
       p.kind === 'disc' ? p.name.split(' ').slice(1).join(' ') : `${p.name} · ${p.fabric}`;
@@ -357,13 +466,15 @@ svg.addEventListener('pointerup', async e => {
     const d = drag; drag = null;
     const orig = S.design.ribs[d.rib].ui.plan;
     if (JSON.stringify(orig) !== JSON.stringify(d.plan)) await cmd('set_plan', { rib: d.rib, plan: d.plan });
-    else render();
+    else svg.querySelectorAll('.preview').forEach(n => n.remove());   // keep nodes: a double-click needs the same target
   }
 });
 svg.addEventListener('click', async e => {
   if (S.tab2d !== 'plan' || e.button !== 0) return;
   const p = toWorld(e);
   if (S.tool === 'select') {
+    const selRib = S.sel?.startsWith('ribs/') ? S.sel.slice(5) : null;
+    if (e.shiftKey && selRib) return insertPoint(selRib, snap(p, e));
     const rib = hitRib(p);
     if (rib) return select(`ribs/${rib}`);
     const fl = hitFlap(p);
@@ -384,21 +495,31 @@ svg.addEventListener('click', async e => {
   if (armed === rib) { armed = null; render(); return; }
   const a = armed; armed = null;
   if (S.tool === 'flap') {
-    const r = await cmd('add_flap', { a, b: rib, span_a: toolOpts.span, fabric: toolOpts.flap_fabric });
+    const r = await cmd('add_flap', { a, b: rib, span_a: toolOpts.span, fabric: toolOpts.flap_fabric,
+                                      attach: { mode: toolOpts.attach_mode, count: toolOpts.attach_count } });
     if (r) select(`flaps/${r.flap}`);
   } else if (S.tool === 'valve') {
     const r = await cmd('add_valve', { a: S.design.ribs[a].chamber_id, b: S.design.ribs[rib].chamber_id, kind: toolOpts.valve_kind });
     if (r) select(`valves/${r.valve}`);
   }
 });
-svg.addEventListener('dblclick', () => { if (S.tool === 'airbeam') finishAirbeam(); });
+svg.addEventListener('dblclick', e => {
+  if (S.tool === 'airbeam') return finishAirbeam();
+  // double-click on a handle of the selected airbeam removes that control point
+  const selRib = S.sel?.startsWith('ribs/') ? S.sel.slice(5) : null;
+  if (S.tool !== 'select' || !selRib || S.tab2d !== 'plan') return;
+  const p = toWorld(e); const pts = S.design.ribs[selRib].ui.points; const tol = cur().w / 90;
+  const i = pts.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
+  if (i >= 0) removePoint(selRib, i);
+});
 
 export async function finishAirbeam() {
   const pts = draft.filter((p, i) => i === 0 || Math.hypot(p[0] - draft[i - 1][0], p[1] - draft[i - 1][1]) > 1e-6);
   draft = [];
   if (pts.length < 2) { render(); toast('An airbeam needs at least 2 points'); return; }
   const r = await cmd('add_chamber', { plan: pts, radius: toolOpts.radius, arch_height: toolOpts.arch_height,
-                                       fabric: toolOpts.fabric, target: toolOpts.target });
+                                       fabric: toolOpts.fabric, target: toolOpts.target, smooth: toolOpts.smooth,
+                                       section: { shape: toolOpts.shape, aspect: toolOpts.aspect } });
   if (r) select(`ribs/${r.rib}`);
 }
 export function cancelTool() { draft = []; armed = null; drag = null; render(); }

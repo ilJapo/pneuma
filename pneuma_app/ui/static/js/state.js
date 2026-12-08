@@ -11,6 +11,7 @@ export const S = {
   map: 'fabric',      // fabric | tension | fill
   running: false,
   telemetry: {},
+  advanced: localStorage.getItem('pneuma.advanced') === '1',
 };
 
 const listeners = {};
