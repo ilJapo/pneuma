@@ -80,9 +80,9 @@ class VbdBackend:
         self.hinges = arr(H, wp.vec4i)
         self.hinge_k = arr(m.hinge_k if len(m.hinge_k) else np.zeros(1, np.float32), float)
         self.hinge_rest = arr(m.hinge_rest if len(m.hinge_rest) else np.zeros(1, np.float32), float)
-        S = m.stitch_idx if len(m.stitch_idx) else np.zeros((1, 3), np.int32)
-        self.stitches = arr(S, wp.vec3i)
-        self.stitch_r = arr(m.stitch_r if len(m.stitch_r) else np.zeros(1, np.float32), float)
+        S = m.stitch_idx if len(m.stitch_idx) else np.zeros((1, 4), np.int32)
+        self.stitches = arr(S, wp.vec4i)
+        self.stitch_w = arr(m.stitch_w if len(m.stitch_w) else np.zeros((1, 3), np.float32), wp.vec3)
         self.stitch_k = arr(m.stitch_k if len(m.stitch_k) else np.zeros(1, np.float32), float)
         self.csr = [arr(a, wp.int32) for a in (m.vf_ptr, m.vf_face, m.vf_loc, m.vh_ptr, m.vh_hinge,
                                                m.vh_loc, m.vs_ptr, m.vs_stitch, m.vs_loc)]
@@ -173,7 +173,7 @@ class VbdBackend:
                     self.faces, self.face_fabric, self.dminv, self.area0, self.face_ch, self.face_sign,
                     self.fabric_k, self.fabric_scale,
                     self.hinges, self.hinge_k, self.hinge_rest,
-                    self.stitches, self.stitch_r, self.stitch_k, *self.csr,
+                    self.stitches, self.stitch_w, self.stitch_k, *self.csr,
                     self.p_gauge, self.dp, self.ch_area, cfg.gas_alpha,
                     1.0 / (h * h), cfg.rayleigh_beta / h, int(m.ground), float(m.ground_y), cfg.contact_k,
                     float(m.friction), cfg.max_step, h, gas_on, self.dx], device=self.device)
@@ -305,7 +305,7 @@ class VbdBackend:
         wp.launch(K.elastic_forces, self.N, inputs=[
             self.x, self.faces, self.face_fabric, self.dminv, self.area0, self.face_ch, self.face_sign,
             self.fabric_k, self.fabric_scale, self.hinges, self.hinge_k, self.hinge_rest,
-            self.stitches, self.stitch_r, self.stitch_k, *self.csr, fo, Ho, go], device=self.device)
+            self.stitches, self.stitch_w, self.stitch_k, *self.csr, fo, Ho, go], device=self.device)
         return fo.numpy(), Ho.numpy(), go.numpy()
 
     def telemetry(self) -> dict:

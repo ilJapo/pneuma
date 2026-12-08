@@ -25,7 +25,7 @@ def render_png(model, positions, face_values, path, title="", vmax=None, elev=22
     c, r = 0.5 * (lo + hi), 0.55 * (hi - lo).max()
     ax.set_xlim(c[0] - r, c[0] + r)
     ax.set_ylim(c[1] - r, c[1] + r)
-    ax.set_zlim(0, 2 * r)
+    ax.set_zlim(max(lo[2], c[2] - r), max(lo[2], c[2] - r) + 2 * r)
     ax.view_init(elev=elev, azim=azim)
     ax.set_axis_off()
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(0, vmax))

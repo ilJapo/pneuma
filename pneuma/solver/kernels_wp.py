@@ -107,7 +107,7 @@ def vertex_elastic(
     face_ch: wp.array(dtype=wp.vec2i), face_sign: wp.array(dtype=wp.vec2),
     fabric_k: wp.array(dtype=wp.vec4), fabric_scale: wp.array(dtype=float),
     hinges: wp.array(dtype=wp.vec4i), hinge_k: wp.array(dtype=float), hinge_rest: wp.array(dtype=float),
-    stitches: wp.array(dtype=wp.vec3i), stitch_r: wp.array(dtype=float), stitch_k: wp.array(dtype=float),
+    stitches: wp.array(dtype=wp.vec4i), stitch_w: wp.array(dtype=wp.vec3), stitch_k: wp.array(dtype=float),
     vf_ptr: wp.array(dtype=wp.int32), vf_face: wp.array(dtype=wp.int32), vf_loc: wp.array(dtype=wp.int32),
     vh_ptr: wp.array(dtype=wp.int32), vh_hinge: wp.array(dtype=wp.int32), vh_loc: wp.array(dtype=wp.int32),
     vs_ptr: wp.array(dtype=wp.int32), vs_stitch: wp.array(dtype=wp.int32), vs_loc: wp.array(dtype=wp.int32),
@@ -199,18 +199,20 @@ def vertex_elastic(
         fel = fel - kh * dth * g
         Hel = Hel + kh * wp.outer(g, g)
 
-    # --- stitches
+    # --- stitches: x_i tied to the point w0 x_a + w1 x_b + w2 x_c (point on triangle / edge)
     for e in range(vs_ptr[i], vs_ptr[i + 1]):
         si = vs_stitch[e]
         loc = vs_loc[e]
         st = stitches[si]
-        r = stitch_r[si]
-        ds = x[st[0]] - (x[st[1]] + r * (x[st[2]] - x[st[1]]))
+        sw = stitch_w[si]
+        ds = x[st[0]] - (sw[0] * x[st[1]] + sw[1] * x[st[2]] + sw[2] * x[st[3]])
         w = float(1.0)
         if loc == 1:
-            w = -(1.0 - r)
+            w = -sw[0]
         elif loc == 2:
-            w = -r
+            w = -sw[1]
+        elif loc == 3:
+            w = -sw[2]
         kst = stitch_k[si]
         fel = fel - kst * w * ds
         Hel = Hel + wp.identity(3, dtype=float) * (kst * w * w)
@@ -228,7 +230,7 @@ def vbd_color(
     face_ch: wp.array(dtype=wp.vec2i), face_sign: wp.array(dtype=wp.vec2),
     fabric_k: wp.array(dtype=wp.vec4), fabric_scale: wp.array(dtype=float),
     hinges: wp.array(dtype=wp.vec4i), hinge_k: wp.array(dtype=float), hinge_rest: wp.array(dtype=float),
-    stitches: wp.array(dtype=wp.vec3i), stitch_r: wp.array(dtype=float), stitch_k: wp.array(dtype=float),
+    stitches: wp.array(dtype=wp.vec4i), stitch_w: wp.array(dtype=wp.vec3), stitch_k: wp.array(dtype=float),
     vf_ptr: wp.array(dtype=wp.int32), vf_face: wp.array(dtype=wp.int32), vf_loc: wp.array(dtype=wp.int32),
     vh_ptr: wp.array(dtype=wp.int32), vh_hinge: wp.array(dtype=wp.int32), vh_loc: wp.array(dtype=wp.int32),
     vs_ptr: wp.array(dtype=wp.int32), vs_stitch: wp.array(dtype=wp.int32), vs_loc: wp.array(dtype=wp.int32),
@@ -248,7 +250,7 @@ def vbd_color(
     H = wp.identity(3, dtype=float) * (m * inv_h2)
     fel, Hel, ga, gb, ca, cb = vertex_elastic(
         i, x, faces, face_fabric, dminv, area0, face_ch, face_sign, fabric_k, fabric_scale,
-        hinges, hinge_k, hinge_rest, stitches, stitch_r, stitch_k,
+        hinges, hinge_k, hinge_rest, stitches, stitch_w, stitch_k,
         vf_ptr, vf_face, vf_loc, vh_ptr, vh_hinge, vh_loc, vs_ptr, vs_stitch, vs_loc, gas_on)
 
     # --- gas pressure (isothermal): force p_gauge * dV/dx.
@@ -304,7 +306,7 @@ def elastic_forces(
     face_ch: wp.array(dtype=wp.vec2i), face_sign: wp.array(dtype=wp.vec2),
     fabric_k: wp.array(dtype=wp.vec4), fabric_scale: wp.array(dtype=float),
     hinges: wp.array(dtype=wp.vec4i), hinge_k: wp.array(dtype=float), hinge_rest: wp.array(dtype=float),
-    stitches: wp.array(dtype=wp.vec3i), stitch_r: wp.array(dtype=float), stitch_k: wp.array(dtype=float),
+    stitches: wp.array(dtype=wp.vec4i), stitch_w: wp.array(dtype=wp.vec3), stitch_k: wp.array(dtype=float),
     vf_ptr: wp.array(dtype=wp.int32), vf_face: wp.array(dtype=wp.int32), vf_loc: wp.array(dtype=wp.int32),
     vh_ptr: wp.array(dtype=wp.int32), vh_hinge: wp.array(dtype=wp.int32), vh_loc: wp.array(dtype=wp.int32),
     vs_ptr: wp.array(dtype=wp.int32), vs_stitch: wp.array(dtype=wp.int32), vs_loc: wp.array(dtype=wp.int32),
@@ -314,7 +316,7 @@ def elastic_forces(
     i = wp.tid()
     fel, Hel, ga, gb, ca, cb = vertex_elastic(
         i, x, faces, face_fabric, dminv, area0, face_ch, face_sign, fabric_k, fabric_scale,
-        hinges, hinge_k, hinge_rest, stitches, stitch_r, stitch_k,
+        hinges, hinge_k, hinge_rest, stitches, stitch_w, stitch_k,
         vf_ptr, vf_face, vf_loc, vh_ptr, vh_hinge, vh_loc, vs_ptr, vs_stitch, vs_loc, 1)
     f_out[i] = fel
     H_out[i] = Hel

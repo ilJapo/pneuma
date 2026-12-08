@@ -4,9 +4,10 @@ Everything here is numpy, float64 while building, float32/int32 in the result.
 Geometry is generated in Design space (Z-up) and converted to solver space (Y-up) at the end.
 
 Phase-1 ASSUMPTIONS (marked so A02 can revisit them):
-- Each tube is its own closed mesh (no shared vertices between components). Flaps attach with
-  non-conforming point-on-edge stitches ``x_i = x_j + r (x_k - x_j)`` (nedo style).
-- Rest shape of a tube = its generated (inflated, nominal-radius) geometry; rest shape of a flap
+- Each tube/shell is its own closed mesh (no shared vertices between components). Flaps and
+  membranes attach with non-conforming barycentric stitches ``x_i = w0 x_a + w1 x_b + w2 x_c``
+  (point on triangle; point on edge when w2 = 0, as in nedo).
+- Rest shape of a tube/shell = its given (inflated) geometry; rest shape of a flap/membrane
   = the flat strip unrolled from its initial ruled surface, widened by ``ease``.
 - Hinge rest angle: initial angle for tubes, 0 (flat) for flaps.
 - Every face belongs to at most two chambers (slot arrays ``face_ch``/``face_sign``).
@@ -41,8 +42,8 @@ class SimModel:
     hinge_idx: np.ndarray     # (H,4) i32 (opposite1, opposite2, edge_a, edge_b)
     hinge_k: np.ndarray       # (H,) f32  bend * 3 l0^2/(A1+A2)
     hinge_rest: np.ndarray    # (H,) f32
-    stitch_idx: np.ndarray    # (S,3) i32
-    stitch_r: np.ndarray      # (S,) f32
+    stitch_idx: np.ndarray    # (S,4) i32: i, a, b, c
+    stitch_w: np.ndarray      # (S,3) f32 barycentric weights of the target point on (a, b, c)
     stitch_k: np.ndarray      # (S,) f32
     fabric_k: np.ndarray      # (K,4) f32 k_warp, k_weft, k_shear, buckling_ratio
     fabric_names: list
@@ -89,6 +90,15 @@ class SimModel:
             np.add.at(V, self.face_ch[m, s], self.face_sign[m, s] * vf[m])
         return V
 
+    def stitch_gap(self, x=None) -> np.ndarray:
+        x = np.asarray(self.x0 if x is None else x, np.float64)
+        if not len(self.stitch_idx):
+            return np.zeros(0)
+        i, a, b, c = self.stitch_idx.T
+        w = self.stitch_w.astype(np.float64)
+        p = w[:, :1] * x[a] + w[:, 1:2] * x[b] + w[:, 2:3] * x[c]
+        return np.linalg.norm(x[i] - p, axis=1)
+
     def check(self):
         """Invariants of CONTRACTS C3 (subset)."""
         issues = []
@@ -108,9 +118,7 @@ class SimModel:
                 issues.append(f"E-MESH-0202 chamber {c} is not closed")
         x = self.x0.astype(np.float64)
         if len(self.stitch_idx):
-            i, j, k = self.stitch_idx.T
-            r = self.stitch_r[:, None]
-            res = np.linalg.norm(x[i] - (x[j] + r * (x[k] - x[j])), axis=1).max()
+            res = self.stitch_gap(x).max()
             if res > 1e-5:
                 issues.append(f"E-MESH-0301 stitch rest residual {res:.2e} m")
         return issues
@@ -152,6 +160,7 @@ class _Builder:
         self.face_rest = []    # (m,3,2) rest 2D coords or None (=> from 3D)
         self.face_ch = []
         self.face_hinge_flat = []
+        self.face_ease = []
         self.nf = 0
 
     def add_vertices(self, X):
@@ -161,8 +170,9 @@ class _Builder:
         self.nv += len(X)
         return base + np.arange(len(X))
 
-    def add_faces(self, F, fabric, grain, ch, rest=None, flat=False):
+    def add_faces(self, F, fabric, grain, ch, rest=None, flat=False, ease=0.0):
         F = np.asarray(F, np.int64).reshape(-1, 3)
+        self.face_ease.append(ease)
         self.faces.append(F)
         self.face_fabric.append(np.full(len(F), fabric))
         self.face_grain.append(np.asarray(grain, np.float64).reshape(-1, 3))
@@ -174,43 +184,59 @@ class _Builder:
         return ids
 
 
+def _along(values, spine, C):
+    """Per-spine-point values interpolated at the resampled ring centres (by arclength)."""
+    v = np.atleast_1d(np.asarray(values, np.float64))
+    if v.size == 1:
+        return np.full(len(C), float(v[0]))
+    s_sp = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(spine, axis=0), axis=1))])
+    s_c = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
+    s_c *= s_sp[-1] / max(s_c[-1], 1e-30)
+    return np.interp(s_c, s_sp, v)
+
+
 def _build_tube(b: _Builder, t: Tube, fabric_idx, ch_idx, seg, target_edge):
-    r = float(t.radius)
     spine = np.asarray(t.spine, np.float64)
+    r_mean = float(np.mean(np.atleast_1d(t.radius)))
     length = np.linalg.norm(np.diff(spine, axis=0), axis=1).sum()
-    e_ring = min(2 * math.pi * r / seg, target_edge) if target_edge else 2 * math.pi * r / seg
+    e_ring = 2 * math.pi * r_mean / seg
     if length < 1e-9:                       # zero-length spine + domes = UV sphere
         if t.caps != "dome":
             raise PneumaError("E-MESH-0001", f"tube {t.id}: zero-length spine needs dome caps")
         n_cyl = 1
         C = spine[:1].copy()
         T, N, B = np.array([[0, 0, 1.0]]), np.array([[1.0, 0, 0]]), np.array([[0, 1.0, 0]])
+        Rr = np.array([r_mean])
+        Aa = np.array([float(np.mean(np.atleast_1d(t.aspect)))])
     else:
         n_cyl = max(2, int(round(length / e_ring)) + 1)
         C, _ = _resample_polyline(spine, n_cyl)
         T, N, B = _frames(C)
+        Rr = _along(t.radius, spine, C)
+        Aa = _along(t.aspect, spine, C)
     th = 2 * math.pi * np.arange(seg) / seg
-    ring_pts = lambda c, n_, b_, rr: c + rr * (np.cos(th)[:, None] * n_ + np.sin(th)[:, None] * b_)
+    ring_pts = lambda c, n_, b_, rr, asp=1.0: c + rr * (np.cos(th)[:, None] * n_ + asp * np.sin(th)[:, None] * b_)
 
     m = max(2, seg // 4) if t.caps == "dome" else 0
     rings, centers = [], []
     # start cap rings (pole side first)
+    r0, r1 = Rr[0], Rr[-1]
     for j in range(m - 1, 0, -1):
         phi = 0.5 * math.pi * j / m
-        c = C[0] - T[0] * r * math.sin(phi)
-        rings.append(ring_pts(c, N[0], B[0], r * math.cos(phi)))
+        c = C[0] - T[0] * r0 * math.sin(phi)
+        rings.append(ring_pts(c, N[0], B[0], r0 * math.cos(phi), Aa[0]))
         centers.append(c)
     cyl_start = len(rings)
     for i in range(n_cyl):
-        rings.append(ring_pts(C[i], N[i], B[i], r))
+        rings.append(ring_pts(C[i], N[i], B[i], Rr[i], Aa[i]))
         centers.append(C[i])
     for j in range(1, m):
         phi = 0.5 * math.pi * j / m
-        c = C[-1] + T[-1] * r * math.sin(phi)
-        rings.append(ring_pts(c, N[-1], B[-1], r * math.cos(phi)))
+        c = C[-1] + T[-1] * r1 * math.sin(phi)
+        rings.append(ring_pts(c, N[-1], B[-1], r1 * math.cos(phi), Aa[-1]))
         centers.append(c)
-    pole0 = C[0] - T[0] * r if m else C[0]
-    pole1 = C[-1] + T[-1] * r if m else C[-1]
+    pole0 = C[0] - T[0] * r0 if m else C[0]
+    pole1 = C[-1] + T[-1] * r1 if m else C[-1]
 
     ring_ids = [b.add_vertices(R) for R in rings]
     p0 = b.add_vertices(pole0)[0]
@@ -242,6 +268,73 @@ def _build_tube(b: _Builder, t: Tube, fabric_idx, ch_idx, seg, target_edge):
     return dict(cyl=cyl, centers=C, N=N, B=B, seg=seg, faces=fids, verts=verts, e=e_ring)
 
 
+def _build_shell(b: _Builder, sh, fabric_idx, ch_idx, edge_scale):
+    V = np.asarray(sh.vertices, np.float64)
+    F = np.asarray(sh.faces, np.int64)
+    if sh.max_edge:
+        from ..shapes import subdivide
+        V, F = subdivide(V, F, sh.max_edge * edge_scale)
+    # drop unreferenced vertices
+    used = np.unique(F)
+    remap = -np.ones(len(V), np.int64)
+    remap[used] = np.arange(len(used))
+    V, F = V[used], remap[F]
+    vol = np.einsum("ij,ij->", V[F[:, 0]], np.cross(V[F[:, 1]], V[F[:, 2]])) / 6.0
+    if vol < 0:
+        F = F[:, ::-1].copy()
+    ids = b.add_vertices(V)
+    G = np.repeat(np.asarray(sh.grain, np.float64)[None], len(F), 0)
+    fids = b.add_faces(ids[F], fabric_idx, G, ch_idx)
+    e = np.linalg.norm(V[F[:, 0]] - V[F[:, 1]], axis=1).mean()
+    return dict(faces=fids, verts=ids, e=e)
+
+
+def _closest_on_triangles(p, A, B, C):
+    """Closest point to p on each triangle (vectorised, Ericson RTCD 5.1.5). Returns (dist2, bary)."""
+    ab, ac, ap = B - A, C - A, p - A
+    d1, d2 = np.einsum("ij,ij->i", ab, ap), np.einsum("ij,ij->i", ac, ap)
+    bp = p - B
+    d3, d4 = np.einsum("ij,ij->i", ab, bp), np.einsum("ij,ij->i", ac, bp)
+    cp = p - C
+    d5, d6 = np.einsum("ij,ij->i", ab, cp), np.einsum("ij,ij->i", ac, cp)
+    va = d3 * d6 - d5 * d4
+    vb = d5 * d2 - d1 * d6
+    vc = d1 * d4 - d3 * d2
+    n = len(A)
+    w = np.zeros((n, 3))
+    done = np.zeros(n, bool)
+
+    def put(mask, bary):
+        nonlocal done
+        m = mask & ~done
+        w[m] = bary[m] if bary.ndim == 2 else bary
+        done |= m
+
+    one = lambda k: np.eye(3)[k]
+    put((d1 <= 0) & (d2 <= 0), one(0))
+    put((d3 >= 0) & (d4 <= d3), one(1))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v = d1 / (d1 - d3)
+        put((vc <= 0) & (d1 >= 0) & (d3 <= 0), np.stack([1 - v, v, 0 * v], 1))
+        put((d6 >= 0) & (d5 <= d6), one(2))
+        ww = d2 / (d2 - d6)
+        put((vb <= 0) & (d2 >= 0) & (d6 <= 0), np.stack([1 - ww, 0 * ww, ww], 1))
+        u = (d4 - d3) / ((d4 - d3) + (d5 - d6))
+        put((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0), np.stack([0 * u, 1 - u, u], 1))
+        den = 1.0 / (va + vb + vc)
+        put(np.ones(n, bool), np.stack([1 - (vb + vc) * den, vb * den, vc * den], 1))
+    q = w[:, :1] * A + w[:, 1:2] * B + w[:, 2:3] * C
+    return np.einsum("ij,ij->i", q - p, q - p), w
+
+
+def _snap(X, F_ent, p):
+    """Closest point on the surface made by faces F_ent (global ids) -> (face row, bary, point)."""
+    d2, w = _closest_on_triangles(p, X[F_ent[:, 0]], X[F_ent[:, 1]], X[F_ent[:, 2]])
+    k = int(np.argmin(d2))
+    q = w[k, 0] * X[F_ent[k, 0]] + w[k, 1] * X[F_ent[k, 1]] + w[k, 2] * X[F_ent[k, 2]]
+    return k, w[k], q
+
+
 def _attach_line(info, angle, rng):
     seg = info["seg"]
     kk = int(round(angle / (2 * math.pi / seg))) % seg
@@ -264,6 +357,65 @@ def _facing_angle(info, other_center):
     return math.atan2(np.dot(d, info["B"][mid]), np.dot(d, info["N"][mid]))
 
 
+def _curve_on_surface(points, surf, Fall, X, e, n=None):
+    """Resample the polyline through ``points`` every ~e metres and snap each sample to the surface.
+    Returns positions (n,3) and attachment (face ids (n,3), bary (n,3)); attachment is None if free."""
+    P = np.asarray(points, np.float64)
+    L = np.linalg.norm(np.diff(P, axis=0), axis=1).sum()
+    n = n or max(2, int(round(L / e)) + 1)
+    Q, _ = _resample_polyline(P, n)
+    if surf is None:
+        return Q, None, None
+    Fe = Fall[surf["faces"]]
+    tri = np.zeros((n, 3), np.int64)
+    bary = np.zeros((n, 3))
+    for k in range(n):
+        fi, w, q = _snap(X, Fe, Q[k])
+        Q[k] = q
+        tri[k] = Fe[fi]
+        bary[k] = w
+    return Q, tri, bary
+
+
+def _attach_cols(spec, nu):
+    if spec == "continuous":
+        return list(range(nu))
+    return sorted({int(round(float(t) * (nu - 1))) for t in spec})
+
+
+def _build_membrane(b, mb, design, surfaces, Fall, X, fab_idx, tier, stitches):
+    A = surfaces[mb.a]
+    Bs = surfaces.get(mb.b) if mb.b is not None else None
+    e = (A["e"] if Bs is None else 0.5 * (A["e"] + Bs["e"])) * tier.edge_length_scale
+    pa, tri_a, w_a = _curve_on_surface(mb.curve_a, A, Fall, X, e)
+    nu = len(pa)
+    pb, tri_b, w_b = _curve_on_surface(mb.curve_b, Bs, Fall, X, e, n=nu)
+    width = np.linalg.norm(pb - pa, axis=1)
+    nv = max(3, int(round(width.mean() / e)) + 1)
+    vv = np.linspace(0, 1, nv)
+    grid = pa[:, None, :] + vv[None, :, None] * (pb - pa)[:, None, :]
+    ids = b.add_vertices(grid.reshape(-1, 3)).reshape(nu, nv)
+    # Rest shape = the initial ruled surface itself (works for curves of different lengths),
+    # widened across the warp by ``ease``; warp = along the curves.
+    Fq, G = [], []
+    for u in range(nu - 1):
+        gu = (pa[u + 1] - pa[u]) + (pb[u + 1] - pb[u])
+        gu /= max(np.linalg.norm(gu), 1e-12)
+        for v in range(nv - 1):
+            a_, b_, c_, d_ = ids[u, v], ids[u + 1, v], ids[u + 1, v + 1], ids[u, v + 1]
+            Fq += [(a_, b_, c_), (a_, c_, d_)] if (u + v) % 2 == 0 else [(a_, b_, d_), (b_, c_, d_)]
+            G += [gu, gu]
+    fids = b.add_faces(np.array(Fq), fab_idx[mb.fabric], np.array(G), -1, flat=True, ease=mb.ease)
+    fab = design.fabrics[mb.fabric]
+    kst = mb.stitch_stiffness or 2.0 * max(fab.k_warp, fab.k_weft)
+    for row, tri, w, spec in ((0, tri_a, w_a, mb.attach_a), (nv - 1, tri_b, w_b, mb.attach_b)):
+        if tri is None:
+            continue
+        for u in _attach_cols(spec, nu):
+            stitches.append((ids[u, row], *tri[u], *w[u], kst))
+    return dict(verts=ids.ravel(), faces=fids, e=e)
+
+
 def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel:
     tier = TIERS[tier] if isinstance(tier, str) else tier
     issues = design.validate()
@@ -283,8 +435,11 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
             gi = b.face_grain[-1]
             b.face_grain[-1] = gi  # converted below once normals are known
             tubes[t.id]["hoop"] = True
+    shells = {}
+    for sh in design.shells.values():
+        shells[sh.id] = _build_shell(b, sh, fab_idx[sh.fabric], ch_idx[sh.chamber], tier.edge_length_scale)
 
-    stitches = []   # (i, j, k, r, k_stitch)
+    stitches = []   # (i, a, b, c, w0, w1, w2, k_stitch)
     flap_info = {}
     X = np.concatenate(b.X)
     for f in design.flaps.values():
@@ -336,11 +491,18 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
         kst = f.stitch_stiffness or 2.0 * max(design.fabrics[f.fabric].k_warp, design.fabrics[f.fabric].k_weft)
         for u in range(nu):
             j, k, r, _ = stA[u]
-            stitches.append((ids[u, 0], j, k, r, kst))
+            stitches.append((ids[u, 0], j, k, k, 1 - r, r, 0.0, kst))
             j, k, r, _ = stB[u]
-            stitches.append((ids[u, nv - 1], j, k, r, kst))
+            stitches.append((ids[u, nv - 1], j, k, k, 1 - r, r, 0.0, kst))
         flap_info[f.id] = dict(verts=ids.ravel(), faces=fids)
         X = Xg
+
+    surfaces = {**tubes, **shells}
+    Fall = np.concatenate(b.faces)
+    for mb in design.membranes.values():
+        info = _build_membrane(b, mb, design, surfaces, Fall, X, fab_idx, tier, stitches)
+        flap_info[mb.id] = info
+        X = np.concatenate(b.X)
 
     X = np.concatenate(b.X)
     F = np.concatenate(b.faces)
@@ -363,7 +525,7 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
     Dminv = np.zeros((len(F), 2, 2))
     area0 = np.zeros(len(F))
     off = 0
-    for Fi, rest in zip(b.faces, b.face_rest):
+    for Fi, rest, ease in zip(b.faces, b.face_rest, b.face_ease):
         sl = slice(off, off + len(Fi))
         off += len(Fi)
         if rest is None:
@@ -375,6 +537,7 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
             h = np.cross(nhat[sl], g)
             P = np.stack([X[Fi[:, c]] for c in range(3)], 1)       # (m,3,3)
             R = np.stack([np.einsum("mcd,md->mc", P, g), np.einsum("mcd,md->mc", P, h)], -1)  # (m,3,2)
+            R[..., 1] *= 1.0 + ease          # ease/pre-tension across the warp (membranes)
         else:
             R = rest   # flap: rest coords with u axis = warp (along the flap)
         Dm = np.stack([R[:, 1] - R[:, 0], R[:, 2] - R[:, 0]], -1)   # (m,2,2) columns = edges
@@ -406,13 +569,21 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
         Hr.append(0.0 if flat[f1] else _dihedral(X[o1], X[o2], X[p], X[q]))
     H = np.array(H, np.int64).reshape(-1, 4)
 
-    S = np.array([s[:3] for s in stitches], np.int64).reshape(-1, 3)
-    Sr = np.array([s[3] for s in stitches]).reshape(-1)
-    Sk = np.array([s[4] for s in stitches]).reshape(-1)
+    S = np.array([s[:4] for s in stitches], np.int64).reshape(-1, 4)
+    Sw = np.array([s[4:7] for s in stitches], np.float64).reshape(-1, 3)
+    Sk = np.array([s[7] for s in stitches]).reshape(-1)
 
     pinned = np.zeros(N, bool)
+    ent_verts = {**{k: v["verts"] for k, v in surfaces.items()}, **{k: v["verts"] for k, v in flap_info.items()}}
     for a in design.anchors.values():
-        info = tubes[a.tube]
+        if a.point is not None:
+            vid = np.asarray(ent_verts[a.entity])
+            d = np.linalg.norm(X[vid] - np.asarray(a.point, np.float64), axis=1)
+            pinned[vid[d <= a.radius] if a.radius > 0 else vid[[np.argmin(d)]]] = True
+            continue
+        if a.entity not in tubes:
+            raise PneumaError("E-MESH-0501", f"anchor {a.id}: only tubes take start/end; give a point")
+        info = tubes[a.entity]
         n = len(info["cyl"])
         i = 0 if a.at == "start" else n - 1 if a.at == "end" else int(round(float(a.at) * (n - 1)))
         pinned[info["cyl"][i]] = True
@@ -435,7 +606,7 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
         face_ch=face_ch.astype(np.int32), face_sign=face_sign.astype(np.float32),
         hinge_idx=H.astype(np.int32), hinge_k=np.array(Hk, np.float32),
         hinge_rest=np.array(Hr, np.float32),
-        stitch_idx=S.astype(np.int32), stitch_r=Sr.astype(np.float32), stitch_k=Sk.astype(np.float32),
+        stitch_idx=S.astype(np.int32), stitch_w=Sw.astype(np.float32), stitch_k=Sk.astype(np.float32),
         fabric_k=np.array([[fab[n].k_warp, fab[n].k_weft, fab[n].k_shear, fab[n].buckling_ratio]
                            for n in fab_names], np.float32),
         fabric_names=fab_names, chamber_names=ch_names,
@@ -445,9 +616,8 @@ def compile_design(design: Design, tier: Tier | str = "interactive") -> SimModel
         vf_ptr=vf[0], vf_face=vf[1], vf_loc=vf[2],
         vh_ptr=vh[0], vh_hinge=vh[1], vh_loc=vh[2],
         vs_ptr=vs[0], vs_stitch=vs[1], vs_loc=vs[2],
-        entity_vertices={**{k: v["verts"] for k, v in tubes.items()},
-                         **{k: v["verts"] for k, v in flap_info.items()}},
-        entity_faces={**{k: v["faces"] for k, v in tubes.items()},
+        entity_vertices=ent_verts,
+        entity_faces={**{k: v["faces"] for k, v in surfaces.items()},
                       **{k: v["faces"] for k, v in flap_info.items()}},
         gravity=to_solver(np.array(sc.gravity)).astype(np.float32),
         p_atm=float(sc.atmosphere), ground=bool(sc.ground), ground_y=float(sc.ground_z),
@@ -493,7 +663,8 @@ def _color(N, F, H, S):
             for c in range(k):
                 if a != c:
                     for p, q in zip(E[:, a], E[:, c]):
-                        nbr[p].add(q)
+                        if p != q:
+                            nbr[p].add(q)
     order = sorted(range(N), key=lambda i: -len(nbr[i]))
     color = np.full(N, -1, np.int32)
     for i in order:

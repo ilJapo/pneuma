@@ -98,6 +98,8 @@ def main(argv=None):
         if name == "run":
             p.add_argument("design", help="design JSON file")
         else:
+            p.add_argument("--scene", default="arches", choices=["arches", "pavilion"],
+                           help="arches: 3 air beams + flaps; pavilion: free-form torus ring + variable-radius arch + sails")
             p.add_argument("--arches", type=int, default=3)
         p.add_argument("--tier", default="draft", choices=["draft", "interactive", "reference"])
         p.add_argument("--device", default="auto")
@@ -114,8 +116,11 @@ def main(argv=None):
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
     if args.cmd == "demo":
-        from .demos import arch_shelter
-        cmd_run(arch_shelter(n_arches=args.arches), args, f"arch shelter x{args.arches}")
+        from .demos import arch_shelter, freeform_pavilion
+        if args.scene == "pavilion":
+            cmd_run(freeform_pavilion(), args, "free-form pavilion")
+        else:
+            cmd_run(arch_shelter(n_arches=args.arches), args, f"arch shelter x{args.arches}")
     elif args.cmd == "run":
         from .doc import Design
         with open(args.design) as f:

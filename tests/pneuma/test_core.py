@@ -35,7 +35,8 @@ def test_compile_invariants_and_coloring():
     for E in (m.faces, m.hinge_idx, m.stitch_idx):
         for a in range(E.shape[1]):
             for b in range(a + 1, E.shape[1]):
-                assert np.all(m.color[E[:, a]] != m.color[E[:, b]])
+                diff = E[:, a] != E[:, b]
+                assert np.all(m.color[E[diff, a]] != m.color[E[diff, b]])
     assert len(m.color_groups) <= 12
 
 
@@ -159,10 +160,7 @@ def test_multichamber_shelter_inflates():
     assert p[0] > p_start[0] + 1000           # pump on c0
     assert p[1] > p_start[1] and p[2] > p_start[2]   # filled through the valves
     x = r.positions.astype(np.float64)
-    i, j, k = m.stitch_idx.T
-    rr = m.stitch_r[:, None]
-    gap = np.linalg.norm(x[i] - (x[j] + rr * (x[k] - x[j])), axis=1)
-    assert gap.max() < 5e-3                    # flaps stay attached
+    assert m.stitch_gap(x).max() < 5e-3        # flaps stay attached
     assert r.face_tension is not None and np.isfinite(r.face_tension).all()
     assert x[:, 1].min() > -0.02               # ground contact holds (solver Y-up)
 
@@ -186,3 +184,105 @@ def test_cuda_matches_cpu():
     # GPU Gauss-Seidel runs colour by colour (CPU: serial sweep), so trajectories differ slightly
     assert np.abs(res["cpu"][0] - res["cuda:0"][0]).max() < 5e-3
     np.testing.assert_allclose(res["cpu"][1], res["cuda:0"][1], rtol=0.02)
+
+
+# ----------------------------------------------------------------------------- free-form (Advanced)
+from pneuma import shapes  # noqa: E402
+from pneuma.demos import freeform_pavilion  # noqa: E402
+from pneuma.doc import Membrane, Shell  # noqa: E402
+
+
+def _shell_design(VF):
+    d = Design()
+    d.scenario.ground = False
+    d.add(Fabric("f"))
+    d.add(Chamber("c"))
+    d.add(shapes.shell("s", "f", "c", VF))
+    return d
+
+
+@pytest.mark.parametrize("name,VF,V_exact,tol", [
+    ("ellipsoid", shapes.ellipsoid((0, 0, 1), (0.3, 0.2, 0.5), n=48), 4 / 3 * np.pi * 0.3 * 0.2 * 0.5, 0.01),
+    ("torus", shapes.torus((0, 0, 0), 1.0, 0.2, 64, 24), 2 * np.pi**2 * 1.0 * 0.2**2, 0.02),
+    ("revolve", shapes.revolve([(0, 0), (0.3, 0.1), (0.3, 0.9), (0, 1.0)], n=64), None, None),
+    ("superellipsoid", shapes.superellipsoid((0, 0, 0), (0.5, 0.4, 0.2), e=0.3, n=32), None, None),
+    ("loft", shapes.loft([shapes.ellipse_section((0, 0, z), (0, 0, 1), (0, 1, 0), 0.2 + 0.1 * z, 0.1)
+                          for z in np.linspace(0, 1, 9)]), None, None),
+])
+def test_free_form_shells_are_closed_chambers(name, VF, V_exact, tol):
+    m = compile_design(_shell_design(VF), "draft")
+    assert m.check() == [], name
+    V = m.chamber_volumes()[0]
+    assert V > 0
+    if V_exact:
+        assert abs(V - V_exact) / V_exact < tol
+
+
+def test_subdivide_and_obj_roundtrip(tmp_path):
+    V, F = shapes.ellipsoid((0, 0, 0), (1, 1, 1), n=8)
+    V2, F2 = shapes.subdivide(V, F, 0.2)
+    e = np.concatenate([F2[:, [0, 1]], F2[:, [1, 2]], F2[:, [2, 0]]])
+    assert np.linalg.norm(V2[e[:, 0]] - V2[e[:, 1]], axis=1).max() <= 0.2
+    p = tmp_path / "s.obj"
+    with open(p, "w") as f:
+        for v in V2:
+            f.write("v %f %f %f\n" % tuple(v))
+        for t in F2 + 1:
+            f.write("f %d %d %d\n" % tuple(t))
+    m = compile_design(_shell_design(shapes.load_obj(p)), "draft")
+    assert m.check() == []
+
+
+def test_tube_variable_radius_and_aspect():
+    d = Design()
+    d.scenario.ground = False
+    d.add(Fabric("f"))
+    d.add(Chamber("c"))
+    d.add(Tube("t", "f", "c", spine=[[0, 0, 0], [0.5, 0, 0], [1, 0, 0]], radius=[0.05, 0.15, 0.05],
+               aspect=[1.0, 0.5, 1.0], segments=16))
+    m = compile_design(d, "draft")
+    assert m.check() == []
+    X = m.x0.astype(np.float64)          # solver Y-up: design y -> solver -z, z -> y
+    mid = np.abs(X[:, 0] - 0.5) < 0.02
+    assert abs(np.abs(-X[mid, 2]).max() - 0.15) < 0.01      # width = radius in the frame's N axis
+    assert abs(np.abs(X[mid, 1]).max() - 0.075) < 0.01      # height = radius * aspect
+
+
+def test_membrane_point_and_continuous_attachments():
+    d = freeform_pavilion()
+    m = compile_design(d, "draft")
+    assert m.check() == []
+    nst = {}
+    for k in ("sail_sewn", "sail_tied"):
+        vs = set(m.entity_vertices[k].tolist())
+        nst[k] = sum(i in vs for i in m.stitch_idx[:, 0])
+    assert nst["sail_tied"] < nst["sail_sewn"]
+    # tied side: 5 points on the arch + the whole ring edge
+    assert nst["sail_sewn"] - nst["sail_tied"] == nst["sail_sewn"] // 2 - 5
+    d2 = Design.from_json(d.to_json())
+    assert d2.to_json() == d.to_json()
+
+
+def test_barycentric_stitch_gradients():
+    m = compile_design(freeform_pavilion(), "draft")
+    rng = np.random.default_rng(3)
+    x = m.x0.astype(np.float64) + rng.normal(scale=3e-3, size=m.x0.shape)
+    b = VbdBackend(m, CPU)
+    f, H, _ = b.elastic_forces(x.astype(np.float32))
+    x32 = x.astype(np.float32).astype(np.float64)
+    idx = np.unique(m.stitch_idx[rng.choice(len(m.stitch_idx), 8, replace=False)].ravel())
+    g_ref = ref.fd_gradient(lambda y: ref.elastic_energy(m, y), x32, idx, eps=1e-6)
+    err = np.linalg.norm(-f[idx] - g_ref, axis=1)
+    scale = np.linalg.norm(g_ref, axis=1) + 1e-2 * np.abs(g_ref).max()
+    assert np.all(err / scale < 2e-3), (err / scale).max()
+
+
+def test_freeform_pavilion_inflates():
+    m = compile_design(freeform_pavilion(), "draft")
+    b = VbdBackend(m, SolverConfig(device="cpu", tier=TIERS["draft"]))
+    for _ in range(60):
+        b.step(1 / 60)
+    r = b.read()
+    assert np.all(np.isfinite(r.positions))
+    assert r.chambers[0, 0] > 600 and r.chambers[1, 0] > 400     # pump on the ring, arch fed by the valve
+    assert m.stitch_gap(r.positions).max() < 5e-3

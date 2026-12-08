@@ -9,7 +9,7 @@ Energies (solver space, SI):
   with F = [x1-x0, x2-x0] Dm^-1 (3x2) in a rest frame whose first axis is the warp direction,
   kw' = kw * buckling_ratio when E11 < 0 (same for kf'). ks = k/2 gives an isotropic, Poisson-0 film.
 - hinge bending: 1/2 k_h (theta - theta0)^2,  k_h = bend * 3 l0^2 / (A1 + A2) (discrete shells weight)
-- stitch: 1/2 k |x_i - (x_j + r (x_k - x_j))|^2
+- stitch: 1/2 k |x_i - (w0 x_a + w1 x_b + w2 x_c)|^2  (point on triangle, or on edge when w2 = 0)
 - gas (isothermal, per chamber): -n R T ln V + p_atm V  =>  force p_gauge * dV/dx
 """
 from __future__ import annotations
@@ -63,10 +63,8 @@ def stitch_energy(model, x):
     if not len(model.stitch_idx):
         return 0.0
     x = np.asarray(x, np.float64)
-    i, j, k = model.stitch_idx.T
-    r = model.stitch_r[:, None].astype(np.float64)
-    d = x[i] - (x[j] + r * (x[k] - x[j]))
-    return 0.5 * (model.stitch_k * np.einsum("ij,ij->i", d, d)).sum()
+    g = model.stitch_gap(x)
+    return 0.5 * (model.stitch_k * g * g).sum()
 
 
 def gas_energy(model, x, n_mol):
