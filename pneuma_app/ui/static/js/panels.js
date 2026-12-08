@@ -169,7 +169,7 @@ export function renderProps() {
     p.append(textField(ref, 'name', 'Name', e.name), grp('Pressure'), numField(ref, 'ui.target', 'Target', 'Pa', e.ui.target),
       grp('Gas'), selField(ref, 'gas.model', 'Model', e.gas.model, [['isothermal', 'Isothermal'], ['polytropic', 'Polytropic']]),
       numField(ref, 'gas.T_K', 'Temperature', 'K', e.gas.T_K),
-      grp('Live (fake backend)'), h('div', { id: 'chamber-live' }, chamberLive(id)),
+      grp('Live'), h('div', { id: 'chamber-live' }, chamberLive(id)),
       h('div', { class: 'btnrow' }, h('button', { onclick: () => cmd('add_pump', { chamber: id }) }, '+ Pump'), del));
   } else if (sec === 'flaps') {
     title.textContent = `Fabric flap · ${id}`;

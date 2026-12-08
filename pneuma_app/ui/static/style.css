@@ -70,7 +70,8 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .view-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: var(--bg2); border-bottom: 1px solid var(--line); height: 30px; }
 .tabs { display: flex; } .tabs button { border-radius: 0; } .tabs button:first-child { border-radius: 4px 0 0 4px; } .tabs button:last-child { border-radius: 0 4px 4px 0; }
 .hint { color: var(--dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.simctl { margin-left: auto; display: flex; gap: 4px; }
+.simctl { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.simctl button { white-space: nowrap; }
 .splitter { background: var(--line); cursor: col-resize; }
 #svg2d { flex: 1; width: 100%; display: block; cursor: crosshair; outline: none; }
 #canvas3d { flex: 1; min-height: 0; position: relative; }
@@ -78,7 +79,13 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 #legend { position: absolute; right: 10px; bottom: 34px; background: rgba(22,24,27,.85); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font-size: 10px; }
 #legend .bar { width: 150px; height: 8px; border-radius: 2px; margin: 4px 0 2px; }
 #legend .ticks { display: flex; justify-content: space-between; color: var(--dim); }
-#fakebadge { position: absolute; left: 8px; bottom: 8px; color: var(--accent2); font-size: 10px; background: rgba(22,24,27,.8); padding: 2px 6px; border-radius: 3px; border: 1px dashed var(--accent2); }
+#simbadge { position: absolute; left: 8px; bottom: 8px; max-width: 60%; color: var(--dim); font-size: 10px; background: rgba(22,24,27,.85); padding: 3px 7px; border-radius: 3px; border: 1px solid var(--line); }
+#simbadge.fake { color: var(--accent2); border: 1px dashed var(--accent2); }
+#simbadge.busy { color: var(--text); border-color: var(--accent); }
+#simbadge.error { color: #ef6f6f; border-color: #ef6f6f; }
+#simprog { margin-top: 3px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+#simprog > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+#sim-tier { font-size: 11px; }
 
 /* 2D svg styling */
 .grid-minor { stroke: #20252a; stroke-width: 1; vector-effect: non-scaling-stroke; }

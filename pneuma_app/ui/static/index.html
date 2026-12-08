@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Pneuma — inflatable designer (prototype)</title>
+<title>Pneuma — inflatable designer</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -59,14 +59,18 @@
         <button data-map="fill" title="Inflation level per chamber">Fill</button>
       </div>
       <div class="simctl">
-        <button id="sim-run" title="Run / pause (Space)">▶ Inflate</button>
-        <button id="sim-step" title="Step one frame">Step</button>
-        <button id="sim-reset" title="Deflate and reset">Reset</button>
+        <button id="sim-run" title="Run / pause the inflation in time: pumps, valves, gravity (Space)">▶ Inflate</button>
+        <button id="sim-eq" title="Bring every chamber to its target pressure and compute the static equilibrium (with progress)">⇥ Equilibrium</button>
+        <button id="sim-step" title="Step one frame (1/60 s)">Step</button>
+        <button id="sim-reset" title="Back to the designed shape at the start pressure">Reset</button>
+        <select id="sim-tier" title="Mesh and solver quality (real solver only)">
+          <option value="draft">Draft</option><option value="interactive">Interactive</option><option value="reference">Reference</option>
+        </select>
       </div>
     </div>
     <div id="canvas3d"></div>
     <div id="legend" hidden></div>
-    <div id="fakebadge" title="The fake backend animates shapes without physics. Real solver: A05/A06.">fake backend · shapes are illustrative</div>
+    <div id="simbadge"><span id="simbadge-text">starting…</span><div id="simprog" hidden><div></div></div></div>
   </section>
 </main>
 

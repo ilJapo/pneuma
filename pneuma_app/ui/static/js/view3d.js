@@ -35,7 +35,7 @@ const b64 = (s, T) => { const bin = atob(s); const u8 = new Uint8Array(bin.lengt
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new T(u8.buffer); };
 
 // Colour maps. Tension uses a perceptual blue->red ramp; the scale is global (max of
-// the frame), like CLO's "Global" mode (ui-spec §Maps). Real maps come from A11.
+// the frame; real solver: 99th percentile so that pinned feet do not wash the map out).
 const RAMP = ['#2c3e91', '#2f7fbf', '#3fb6a8', '#a7d36b', '#f2c94c', '#f08a3c', '#d6443a'];
 function ramp(t) {
   t = Math.min(1, Math.max(0, t)) * (RAMP.length - 1); const i = Math.min(RAMP.length - 2, Math.floor(t));
@@ -65,7 +65,8 @@ function colorize() {
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
   if (S.map === 'tension') {
     legend.hidden = false;
-    legend.innerHTML = `Membrane tension (N/m) · global scale<div class="bar" style="background:linear-gradient(90deg,${RAMP.join(',')})"></div>` +
+    const peak = S.telemetry['sim.peaktension'];
+    legend.innerHTML = `Membrane tension (N/m) · ${S.fake ? 'illustrative' : 'max principal, solver'}${peak ? ` · peak ${peak.toFixed(0)}` : ''}<div class="bar" style="background:linear-gradient(90deg,${RAMP.join(',')})"></div>` +
       `<div class="ticks"><span>0</span><span>${(maxT / 2).toFixed(0)}</span><span>${maxT.toFixed(0)}</span></div>`;
   } else if (S.map === 'fill') {
     legend.hidden = false;
@@ -87,6 +88,8 @@ function applyFrame(f) {
   geom.computeVertexNormals();
   geom.computeBoundingSphere();
   S.telemetry = f.telemetry;
+  S.fake = !!f.fake; S.simStatus = f.status || {};
+  if ('sim.run' in f.telemetry) S.running = f.telemetry['sim.run'] > 0;
   colorize();
   emit('frame');
 }

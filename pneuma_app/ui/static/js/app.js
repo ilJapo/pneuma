@@ -54,13 +54,18 @@ async function goStep(id) {
 }
 
 // ---------------------------------------------------------------- simulation controls
-async function simAction(action) {
-  const r = await cmd('sim', { action });
+async function simAction(action, extra = {}) {
+  const r = await cmd('sim', { action, ...extra });
   if (r) S.running = r.running;
+  renderSimButtons();
+}
+function renderSimButtons() {
   $('sim-run').textContent = S.running ? '❚❚ Pause' : '▶ Inflate';
   $('sim-run').classList.toggle('on', S.running);
 }
 $('sim-run').onclick = () => simAction(S.running ? 'pause' : 'run');
+$('sim-eq').onclick = () => simAction('inflate_all');
+$('sim-tier').onchange = e => simAction('tier', { tier: e.target.value });
 $('sim-step').onclick = () => simAction('step');
 $('sim-reset').onclick = () => simAction('reset');
 
@@ -116,14 +121,20 @@ function renderAdvanced() { $('btn-advanced').classList.toggle('on', S.advanced)
 $('btn-advanced').onclick = () => { S.advanced = !S.advanced; localStorage.setItem('pneuma.advanced', S.advanced ? '1' : '0'); renderAdvanced(); emit('advanced'); };
 renderAdvanced();
 
-$('btn-doctor').onclick = () => modal(`<h3>Doctor</h3>
+$('btn-doctor').onclick = async () => {
+  const st = await (await fetch('/api/state')).json(); const b = st.backend || {};
+  const real = b.kind === 'real';
+  modal(`<h3>Doctor</h3>
   <table>
-    <tr><td>Backend</td><td><b>fake</b> (kinematic, no physics)</td></tr>
-    <tr><td>vbd-warp-cpu / -cuda</td><td>not available yet (A05)</td></tr>
-    <tr><td>nedo-cuda</td><td>not available yet (A06, gate G3)</td></tr>
-    <tr><td>Session / commands</td><td>local adapter in <code>pneuma_app/ui/model.py</code> (A09 pending)</td></tr>
+    <tr><td>Backend</td><td><b>${real ? 'pneuma core · vbd-warp' : 'fake'}</b> ${real ? '' : '(kinematic, no physics)'}</td></tr>
+    ${real ? `<tr><td>Device</td><td>${b.device ?? 'not started yet (starts with the first Inflate / Equilibrium)'}</td></tr>
+    <tr><td>Quality tier</td><td>${b.tier}</td></tr>
+    <tr><td>Solver state</td><td>${b.phase} ${b.message ? '· ' + b.message : ''}</td></tr>` :
+    `<tr><td>Why</td><td>${b.message || 'started with --backend fake'}</td></tr>`}
+    <tr><td>Session / commands</td><td>local adapter in <code>pneuma_app/ui/model.py</code>, translated to the core by <code>bridge.py</code></td></tr>
     <tr><td>Commands</td><td style="font-family:var(--mono);font-size:10px">${S.commands?.join(' ') ?? ''}</td></tr>
   </table><div class="btnrow"><button data-close>Close</button></div>`);
+};
 
 // ---------------------------------------------------------------- status & issues
 function renderStatus() {
@@ -131,8 +142,21 @@ function renderStatus() {
   const e = S.issues.filter(i => i.severity === 'error').length, w = S.issues.length - e;
   b.textContent = e || w ? `${e} errors · ${w} warnings` : 'design valid';
   b.className = 'issues-btn' + (e ? ' err' : w ? ' warn' : '');
-  $('st-time').textContent = `t ${fmt(t['sim.t'] ?? 0, 1)} s · ${S.running ? 'running' : 'paused'}`;
-  $('st-fps').textContent = `sim ${fmt(t['sim.fps'] ?? 0, 0)} Hz · ${fmt(t['sim.ms'] ?? 0, 2)} ms · view ${fmt(S.uiFps ?? 0, 0)} fps`;
+  const ss = S.simStatus || {};
+  $('st-backend').textContent = S.fake ? 'backend: fake' : `backend: ${ss.backend ?? 'vbd-warp'}${ss.device ? ' · ' + ss.device : ''} · ${ss.tier ?? ''}`;
+  $('st-time').textContent = `t ${fmt(t['sim.t'] ?? 0, 2)} s · ${ss.phase ?? (S.running ? 'running' : 'paused')}`;
+  $('st-fps').textContent = S.fake ? `sim ${fmt(t['sim.fps'] ?? 0, 0)} Hz · ${fmt(t['sim.ms'] ?? 0, 2)} ms · view ${fmt(S.uiFps ?? 0, 0)} fps`
+    : S.running && ss.phase === 'running' ? `${fmt(t['sim.ms'] ?? 0, 1)} ms per 1/60 s frame (${fmt((t['sim.fps'] ?? 0) / 60, 2)}× real time) · view ${fmt(S.uiFps ?? 0, 0)} fps`
+    : `view ${fmt(S.uiFps ?? 0, 0)} fps`;
+  renderSimButtons();
+  const badge = $('simbadge'); const busy = ['compiling', 'preparing', 'equilibrium'].includes(ss.phase);
+  badge.className = S.fake ? 'fake' : ss.phase === 'error' ? 'error' : busy ? 'busy' : '';
+  $('simbadge-text').textContent = S.fake ? 'fake backend · shapes are illustrative'
+    : `${ss.phase ?? ''}${ss.message ? ' · ' + ss.message : ''}`;
+  const prog = $('simprog'); prog.hidden = ss.progress == null;
+  if (ss.progress != null) prog.firstElementChild.style.width = `${Math.round(ss.progress * 100)}%`;
+  if (ss.tier && document.activeElement !== $('sim-tier')) $('sim-tier').value = ss.tier;
+  $('sim-tier').hidden = !!S.fake;
 }
 function showIssues(force) {
   const pop = $('issues-pop');

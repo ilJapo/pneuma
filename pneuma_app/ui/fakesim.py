@@ -142,7 +142,7 @@ class FakeSim:
     def stop_thread(self) -> None:
         self._stop.set()
 
-    def action(self, what: str) -> dict[str, Any]:
+    def action(self, what: str, **_kw) -> dict[str, Any]:
         with self.lock:
             if what == "run":
                 self.running = True
@@ -155,6 +155,8 @@ class FakeSim:
             elif what == "step":
                 self.running = False
                 self._integrate(1.0 / 60.0)
+            elif what == "tier":
+                pass                      # quality tiers only matter for the real solver
             elif what == "inflate_all":
                 for cid, ch in self.store.design["chambers"].items():
                     self.p[cid] = self._target(cid, ch)
@@ -364,6 +366,8 @@ class FakeSim:
             "entities": ent,
             "telemetry": tel,
             "fake": True,
+            "status": {"backend": "fake", "phase": "running" if self.running else "paused", "progress": None,
+                       "message": "kinematic stand-in: shapes and tensions are illustrative"},
         }
 
     def latest(self) -> dict[str, Any]:

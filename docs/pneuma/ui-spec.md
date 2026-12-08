@@ -1,7 +1,8 @@
 # Pneuma — specifica UI (A10.0) · prototipo v0
 
 > **Stato:** bozza da rivedere con te · **Data:** 2026-12-08 · **Codice:** `pneuma_app/ui/` · **Avvio:** `python -m pneuma_app.ui`
-> **Backend:** finto (cinematico, nessuna fisica). Le forme e le tensioni mostrate sono **illustrative**.
+> **Backend:** dal 2026-12-08 il **nucleo reale** (`pneuma`, solver VBD su Warp) quando Warp è installato;
+> altrimenti quello finto (cinematico). Vedi §8.
 > Lingua: specifica in italiano; stringhe dell'interfaccia in inglese (D5).
 
 ## 1. Idea in una riga
@@ -115,3 +116,33 @@ Niente asset, nomi o icone di CLO/Marvelous (RESEARCH §9): solo il flusso di la
 - `pytest tests/pneuma/ui` — comandi (accettati/rifiutati, undo/redo, cascata), template, controlli "latest wins", server HTTP.
 - `node tests/pneuma/ui/walkthrough_u7.cjs` (server avviato con `--template empty`) — **U7 col mouse**:
   3 airbeam disegnati in pianta + 2 lembi → `issues == []`, nessun errore in console, screenshot.
+
+## 8. Collegamento al nucleo di simulazione (2026-12-08)
+
+`python -m pneuma_app.ui` usa il nucleo vero se trova `warp-lang` (`--backend auto`; `--backend fake` per
+la vecchia anteprima). H5 è chiusa per il percorso del solver; H1 resta (il documento della UI è ancora
+quello di `model.py`), ma ogni volta che il solver ne ha bisogno viene tradotto da `bridge.py`.
+
+| UI | Nucleo (`pneuma.doc`) | Note |
+|---|---|---|
+| tessuto (preset) | `Fabric` | bend = media dei tre bend della UI |
+| airbeam (spina campionata, raggio per punto, sezione) | `Tube` | sezione: ellisse con larghezza = r·aspect; *pillow*, *rounded rect* e *roll* approssimati con l'ellisse (avviso W-SIM-0002) |
+| camera | `Chamber` | pressione iniziale almeno 100 Pa |
+| pompa | `Pump` con `p_max` = target della camera | gli slider Live (`chamber.<id>.target`) agiscono subito |
+| valvola fra camere | `Valve` (relief → check) | valvola verso `atm` → `Leak` |
+| lembo | `Membrane` fra due curve calcolate sui tubi (span, angolo cucitura) | *At points* → cucito solo negli N punti; pre-tensione → ease negativo (T/k_weft); bordi smerlati non simulati (W-SIM-0003) |
+| — | `Anchor` automatici | le estremità di un arco che toccano terra sono fissate; i tubi a terra stanno fermi per attrito |
+
+Comandi della vista 3D:
+- **▶ Inflate**: gonfiaggio nel tempo (pompe con portata vera, valvole, perdite, gravità, suolo), un fotogramma
+  da 1/60 s alla volta, alla velocità che la macchina permette (non serve il tempo reale: la barra di stato
+  mostra il tempo simulato e il rapporto col tempo reale).
+- **⇥ Equilibrium** (e lo stadio *Analyze*): ogni camera tenuta alla sua pressione bersaglio e struttura
+  rilassata fino all'equilibrio statico, con barra di avanzamento.
+- **Draft / Interactive / Reference**: finezza di mesh e solver (ricompila).
+- Le modifiche alla sola rete pneumatica (target, pompe, valvole) entrano nella simulazione in corso;
+  quelle a forma e materiali ricompilano e ripartono dalla forma progettata.
+- La mappa *Tension* mostra la tensione principale massima calcolata dal solver (N/m), scala al 99° percentile
+  (i punti fissati non schiacciano i colori), picco in legenda. Verifica: archi a 2,5/3 kPa con r = 12 cm danno
+  ~300/360 N/m, come `T = p·r`.
+- La prima volta Warp compila i kernel (fino a un minuto); poi restano in cache.
