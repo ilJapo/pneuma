@@ -220,7 +220,7 @@ Proprietà utile già verificata (A04): per il gas isotermo `H_ii = (nRT/V²)·g
 
 ## C6 Controlli e telemetria
 
-Nomi puntati, minuscoli, senza spazi: usabili come ingressi OSC/MIDI diretti (A12), come controlli della UI (A10) e, con A15, come canali CHOP in Live Nodes e proprietà keyframabili in Blender. Valori float; i booleani sono 0/1; i trigger sono fronti 0→1.
+Nomi puntati, minuscoli, senza spazi: usabili come ingressi OSC/MIDI diretti (A12), come controlli della UI (A10) e, con A15, come proprietà keyframabili in Blender. Valori float; i booleani sono 0/1; i trigger sono fronti 0→1.
 
 | Controllo (→ solver) | Unità | Note |
 |---|---|---|

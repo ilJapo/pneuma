@@ -34,7 +34,7 @@ Possiedi `pneuma/gas/**` e `tests/pneuma/gas/**`. **Non toccare** `energy/**` (A
 - [ ] **A04.10** **Reti complesse (D2/U7)**: ≥ 6 camere con topologie ad albero e ad anello, valvole di non ritorno e di sicurezza; test di conservazione di massa e di stabilità (nessuna oscillazione numerica) su sequenze di gonfiaggio.
 
 ## 6. Interfacce
-Consumi: `SimModel` (`ch_face/ch_id/ch_sign`, `chambers`, `ports`), `Controls` (C4/C6). Produci: `EnergyTerm` per il gas (C5), `GasNetwork`, telemetria di camera. A05 chiama il termine dentro l'iterazione (la pressione si ricalcola da `V(x)` a ogni iterazione) e `GasNetwork.step` fra i sotto-passi (volumi del sotto-passo precedente: accoppiamento esplicito). A12 espone i controlli in Live Nodes.
+Consumi: `SimModel` (`ch_face/ch_id/ch_sign`, `chambers`, `ports`), `Controls` (C4/C6). Produci: `EnergyTerm` per il gas (C5), `GasNetwork`, telemetria di camera. A05 chiama il termine dentro l'iterazione (la pressione si ricalcola da `V(x)` a ogni iterazione) e `GasNetwork.step` fra i sotto-passi (volumi del sotto-passo precedente: accoppiamento esplicito). A12 espone i controlli via OSC/MIDI.
 
 ## 7. Test di accettazione
 | ID | Verifica |

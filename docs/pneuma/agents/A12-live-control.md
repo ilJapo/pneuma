@@ -9,7 +9,7 @@
 | GPU | no |
 | Branch | `pneuma/A12-live` |
 
-> **Nota v0.2.** Nella v0.1 era "Live Nodes Bridge" (nodi dentro Blender). Ora l'app riceve **OSC/MIDI direttamente**; il ponte Live Nodes è passato ad **A15** (parte B, opzionale).
+> **Nota v0.2.** Nella v0.1 era "Live Nodes Bridge" (nodi dentro Blender). Ora l'app riceve **OSC/MIDI direttamente**; il ponte Live Nodes è stato annullato e il suo codice rimosso dal repo.
 
 ## 1. Missione
 Permettere di pilotare la simulazione dal vivo — manopole MIDI, controller OSC (TouchOSC…), script — mappando messaggi sui **controlli C6** (`chamber.<n>.target`, `valve.<n>.open`, `wind.*`, `fabric.<n>.stiff`) e pubblicando la telemetria (`chamber.<n>.p`, `sim.*`) in uscita via OSC.
@@ -18,7 +18,7 @@ Permettere di pilotare la simulazione dal vivo — manopole MIDI, controller OSC
 È la versione "performance" di forma ed elasticità: cambiare pressioni e rigidezza in modo continuo. Il costo è basso perché `Session.set_controls` esiste già (A09).
 
 ## 3. Proprietà dei file
-`pneuma_app/live/**` e `tests/pneuma/live/**`. **Non toccare** `session/` (A09) né `livenodes/` (A15). Dipendenze **opzionali con import guardato**; verificare le licenze prima di dichiararle (candidati, [K] non verificati: `python-osc`, `mido` + `python-rtmidi`).
+`pneuma_app/live/**` e `tests/pneuma/live/**`. **Non toccare** `session/` (A09) né `pneuma_blender/` (A15). Dipendenze **opzionali con import guardato**; verificare le licenze prima di dichiararle (candidati, [K] non verificati: `python-osc`, `mido` + `python-rtmidi`).
 
 ## 4. Deliverable
 `pneuma_app/live/{osc.py, midi.py, mapping.py, learn.py, timeline.py}` · pannello di mappatura per A10 (dati e comandi, non UI).

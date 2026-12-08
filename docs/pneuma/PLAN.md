@@ -2,9 +2,11 @@
 
 > **Stato:** bozza v0.2 (app standalone) da approvare · **Data:** 2026-12-08 · **Branch di integrazione:** `claude/inflatable-structures-modeling-xbbu0f`
 > **Nome in codice:** *Pneuma* (provvisorio: pacchetto `pneuma`, app `pneuma_app`, front-end Blender opzionale `pneuma_blender`; si cambia con un find-and-replace)
-> **Lingua:** piano in italiano; codice, UI e manuale utente in inglese (come `README.md` e `docs/MANUAL.md` del repo) — vedi decisione D5.
+> **Lingua:** piano in italiano; codice, UI e manuale utente in inglese (come `README.md`) — vedi decisione D5.
 >
 > **v0.2 (2026-12-08) — risposte dell'utente:** D1 = Linux (Omarchy) + NVIDIA · D2 = progettare e simulare strutture complesse fatte di **più camere d'aria collegate da lembi di tessuto** · D7 = host sbloccati dall'utente · **il software può essere standalone: non serve la compatibilità con Blender in tempo reale.** Cosa cambia: l'app è **standalone e in-process** (A09–A12 ridefiniti), Blender diventa un **front-end opzionale** (A15, onda 5, D9), il caso guida è **U7**, il toolkit UI si sceglie con lo spike **A10.S0** (D8). Invariati: nucleo fisico (A01–A08), contratti, gate di fisica G1–G4, G6.
+>
+> **Nota (2026-12-08).** Il codice dell'add-on Live Nodes (`livenodes/`, demo, manuali, `tests/run_tests.py`) è stato rimosso dal repo perché non serve a Pneuma; resta nella cronologia git (commit `c282ac8`). Il ponte Live Nodes (ex A15 parte B, gate G11) è annullato.
 
 ---
 
@@ -40,7 +42,7 @@ File della cartella `docs/pneuma/`:
 5. **Rischi reali** (non cosmetici): rigidità dei teli tecnici molto maggiore di quella dei tessuti d'addestramento di nedo; i *modi globali* (pressione, travi rigide) convergono lentamente con solver locali; nedo è solo NVIDIA; il paper non era raggiungibile dalla sandbox. Per questo c'è un **baseline classico (VBD in Warp, anche CPU)** e un **gate di decisione su nedo (G3)**.
 6. **Cosa non posso fare da qui:** provare nedo (il container non ha GPU), giudicare l'usabilità dell'interfaccia senza una finestra, calibrare su tessuti/pressioni reali. Il piano lo assegna a te o a una macchina con GPU (A06, §10).
 
-**Già verificato nel container di pianificazione** (4 vCPU, 15 GB, Python 3.13, senza GPU): `bpy 5.3.0` e `warp-lang 1.20` si installano; la suite di Live Nodes passa **51/51 in 29 s** (dopo `apt install libegl1 libgl1 …`); un kernel di gradiente di membrana su Warp-CPU costa ≈ 0,9 ms per 22,5k vertici (scatter) e ≈ 3 ms (gather). Quindi i sub-agent possono sviluppare e testare in container cloud tutto tranne nedo.
+**Già verificato nel container di pianificazione** (4 vCPU, 15 GB, Python 3.13, senza GPU): `bpy 5.3.0` e `warp-lang 1.20` si installano; un kernel di gradiente di membrana su Warp-CPU costa ≈ 0,9 ms per 22,5k vertici (scatter) e ≈ 3 ms (gather). Quindi i sub-agent possono sviluppare e testare in container cloud tutto tranne nedo.
 
 ---
 
@@ -59,7 +61,7 @@ Un'applicazione **standalone** (Python + Warp/CUDA; Blender è solo un front-end
 | U3 | Arco/porta gonfiabile da evento (gonfiaggio sequenziale) | rete pneumatica (pompa→valvole→camere), gonfiaggio da pieghe |
 | U4 | Materasso/pannello drop-stitch (due strati + tiranti interni) | saldature, tether interni, camere piatte |
 | U5 | Scultura/costume gonfiabile su avatar animato | collisioni, attacchi al corpo, pressione |
-| U6 | Performance live: pressione e vento pilotati da MIDI/OSC (priorità bassa, D2) | A12 (OSC/MIDI diretti), latenza; Live Nodes solo con A15 |
+| U6 | Performance live: pressione e vento pilotati da MIDI/OSC (priorità bassa, D2) | A12 (OSC/MIDI diretti), latenza |
 
 ### 2.3 Controllo di forma ed elasticità
 
@@ -118,7 +120,7 @@ Ho interpretato "di frontiera" sia come *all'avanguardia* sia come *di contorno 
 | Skouras et al., SIGGRAPH 2014 | disegni la rete di cuciture sul 3D, il sistema ottimizza i pannelli piani (tension field theory) | A08: seam sketching + pattern inverso |
 | Kite design (SurfPlan) + TU Delft VSM | pianta + profili delle centine + diametri di tubo/puntoni; export dei profili | editor profili/sezioni delle coste, anteprima aero |
 | Pepakura / unfold | taglio degli spigoli + mappa di distorsione | strumento "Flatten" con mappa di distorsione |
-| Grasshopper/Kangaroo | grafo parametrico + slider live | design-as-code (script/JSON) + slider nella UI; Live Nodes solo con A15 |
+| Grasshopper/Kangaroo | grafo parametrico + slider live | design-as-code (script/JSON) + slider nella UI |
 
 ---
 
@@ -152,7 +154,7 @@ Ho interpretato "di frontiera" sia come *all'avanguardia* sia come *di contorno 
    PSP (opzionale): memoria condivisa/socket                          export OBJ/glTF/USD
 ┌───────────────▼──────────────┐                     ┌─────────────────▼────────────────────────────┐
 │ Worker isolato o remoto (GPU)│                     │ Front-end Blender OPZIONALE (A15): binding   │
-│ stesso codice, altro processo│                     │ scena↔Design, Live Nodes, render, animazione │
+│ stesso codice, altro processo│                     │ scena↔Design, render, animazione             │
 └──────────────────────────────┘                     └──────────────────────────────────────────────┘
 ```
 Energia minimizzata per passo: `E = E_inerzia + E_membrana(A03) + E_flessione + E_cuciture + E_tether + Σ_c E_gas(V_c(x)) + p_atm·V − f_aero·x + E_contatto`.
@@ -184,7 +186,6 @@ third_party/nedo/        copia vendorizzata Apache-2.0 + NOTICE + PATCHES.md (A0
 docs/pneuma/             questo piano, ADR, manuale (A14)
 tools/pneuma/            bootstrap_env.sh, run_all_tests.sh, build_extension.py (A15), bench/
 ```
-`livenodes/` resta intatto tranne un file di nodi aggiunto da A15 (parte B).
 
 ### 4.6 Tier di qualità (obiettivi **da validare**, non risultati)
 
@@ -204,13 +205,13 @@ tools/pneuma/            bootstrap_env.sh, run_all_tests.sh, build_extension.py 
 |---|---|---|---|---|
 | Deformazione tessuto/coste | VBD (Warp) | nedo; AVBD per vincoli duri | O(N)/iter | stesso gradiente |
 | Pressione interna | energia gas per camera, `V(x)` per divergenza | vincolo di volume PBD (stile PhysX) come confronto | O(F)+O(C) | blocco diagonale PSD |
-| Flusso fra camere | orifizi compressibili, valvole, pompe, perdite | tubi 1D R-L | O(C) | nodi pneumatici in Live Nodes |
+| Flusso fra camere | orifizi compressibili, valvole, pompe, perdite | tubi 1D R-L | O(C) | controlli C6 (UI, OSC/MIDI) |
 | Vento | Newtoniano per triangolo + raffiche | VSM → BEM → Monte Carlo (R1) | O(F) / O(S²) | aggiornamento ogni k frame |
 | Contatti/auto-collisione | collider analitici | DAT (da nedo), penalty a hash | — | gonfiaggio da pieghe (U3) |
 | Visualizzazione flusso | traccianti su potenziale | LBM grossolana | opz. | non influenza la struttura |
 
-### 4.8 Controllo live e Live Nodes
-L'app riceve **OSC/MIDI direttamente** (A12, `pneuma_app/live/`): messaggi → controlli C6 (`chamber.<n>.target`, `wind.speed`, `fabric.<n>.stiff`…), telemetria in uscita via OSC. **Live Nodes** (add-on esistente del repo, GPL-3.0-or-later, 89 nodi, motore a timer) si collega solo tramite A15 (parte B): rendezvous in `bpy.app.driver_namespace["pneuma_sessions"]` con API duck-typed (`set_controls(dict)`, `telemetry() → dict`, `names()`), senza import fra estensioni.
+### 4.8 Controllo live
+L'app riceve **OSC/MIDI direttamente** (A12, `pneuma_app/live/`): messaggi → controlli C6 (`chamber.<n>.target`, `wind.speed`, `fabric.<n>.stiff`…), telemetria in uscita via OSC. Con A15 gli stessi controlli diventano proprietà keyframabili in Blender.
 
 ---
 
@@ -252,7 +253,7 @@ Testo completo e firme in `CONTRACTS.md`.
 | A12 | Live Control | OSC/MIDI diretti → controlli C6, timeline, telemetria in uscita (priorità bassa) | 3 | S | A09 A04 | no |
 | A13 | QA · CI · Bench | scene d'oro, benchmark, CI, runbook | 1→continuo | M | A00 | no |
 | A14 | Docs & Demos | manuale, esempi, preset, script video | 4 | M | tutti | no |
-| A15 | Blender Front-end (opzionale) | add-on Blender, binding scena↔Design, ponte Live Nodes (D9) | 5 | L | A09 A05b A12 | no |
+| A15 | Blender Front-end (opzionale) | add-on Blender, binding scena↔Design (D9) | 5 | L | A09 A05b A12 | no |
 
 Taglie: **S** ≈ 1 sessione, **M** 2–3, **L** 3–5, **XL** 5–8 sessioni-agente (stime grezze).
 
@@ -288,7 +289,7 @@ Cammino critico: **A00 → (A02, A03, A04) → A05 → A10 → demo M2 (caso U7)
 | `pneuma_app/ui/**`, `tests/pneuma/ui/**`, `docs/pneuma/adr/0002-ui-toolkit.md` | A10 | |
 | `pneuma_app/viz/**`, `tests/pneuma/viz/**` | A11 | |
 | `pneuma_app/live/**`, `tests/pneuma/live/**` | A12 | |
-| `pneuma_blender/**` (incl. `blender_manifest.toml`), `livenodes/nodes/pneuma.py`, `tests/pneuma/{blender/**,livenodes_bridge.py}`; ammessi: 2 righe in `livenodes/__init__.py` (import + `NODE_MODULES`), `docs/NODES.md` rigenerato e, se serve, una voce in `livenodes/examples.py` | A15 | **unico** agente che tocca `livenodes/`; `dist/livenodes.zip` non si ricostruisce senza chiedere |
+| `pneuma_blender/**` (incl. `blender_manifest.toml`), `tests/pneuma/blender/**` | A15 | |
 | `pneuma/testing/**` (tranne lo scheletro di `conformance.py`: A00), `tests/pneuma/golden/**`, `tools/pneuma/bench/**`, `docs/pneuma/{GOLDEN.md,GPU_RUNBOOK.md,reports/**,reviews/**}` | A13 | ogni agente scrive i *propri* test in `tests/pneuma/<modulo>/` |
 | `docs/pneuma/{MANUAL*.md,CHANGELOG.md,RELEASE_CHECKLIST.md,LICENSES.md}`, `NOTICE`, `examples/pneuma/**`, `tools/pneuma/check_docs.py` | A14 | unica eccezione: una sezione in `README.md` di radice, a fine lavoro e con il tuo ok |
 | `docs/pneuma/{doc-model,energy-derivations,gas-derivations,aero-notes,patterning-notes,ui-spec,viz-notes}.md` | agente del modulo | note tecniche di modulo |
@@ -340,7 +341,7 @@ Unit (gradienti a differenze finite, leggi del gas, invarianti di mesh) → scen
 | G08 | Sfera in flusso potenziale | `C_p(θ) = 1 − (9/4) sin²θ` | 2 % / 1 % |
 | G09 | Ala sottile (VSM/VLM) | pendenza di portanza di Prandtl `2π·AR/(AR+2)` | 5 % |
 | G10 | Aquilone LEI | confronto con Cayon et al. (Energies 2023) — dati da digitalizzare | banda del paper |
-| G11 | Bridge Live Nodes | CHOP `chamber.<n>.target` → `chamber.<n>.p` entro 1 frame di ritardo | — |
+| G11 | *(annullato: era il bridge Live Nodes, rimosso dal repo)* | — | — |
 | G12 | Patterning | cilindro/cono sviluppabili: errore di lunghezza < 0,1 %; export DXF con quadrato di controllo da 10 cm | — |
 
 ### 8.3 Ambiente cloud verificato (copiabile in `tools/pneuma/bootstrap_env.sh`)
@@ -350,8 +351,7 @@ apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   libegl1 libgl1 libopengl0 libxkbcommon0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgomp1 \
   mesa-vulkan-drivers libvulkan1
 python3 -m venv --system-site-packages .venv && . .venv/bin/activate
-pip install warp-lang scipy                     # verificato: Warp 1.20.0 (CPU); `bpy==5.3.0` solo per A15 e la suite Live Nodes (verificato: OK)
-python tests/run_tests.py                        # Live Nodes: 51/51 in ~29 s
+pip install warp-lang scipy                     # verificato: Warp 1.20.0 (CPU); `bpy==5.3.0` solo per A15 (verificato: OK)
 ```
 Note verificate: i kernel Warp **devono stare in un file `.py`** (non `exec`/stdin); primo lancio con JIT ≈ 1,9 s, cache in `~/.cache/warp`; il container non ha `nvidia-smi` → i test `@gpu` vanno eseguiti sulla tua macchina o su un runner con GPU. Il repo **non ha CI** (`.github/` assente): la crea A00; il workflow non è stato eseguito su GitHub in pianificazione.
 
@@ -400,7 +400,7 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 | D6 | Nome del progetto | "Pneuma" provvisorio | rename meccanico |
 | D7 | Sbloccare `zhoujingyu.com`, `arxiv.org`, `docs.blender.org` per verificare paper e API | **Risposta: sì, li sblocchi tu** (la sessione sul tuo computer non ha il proxy del container) | verifica di §3.1 |
 | D8 | Toolkit della UI standalone: web locale (FastAPI/WebSocket + three.js), Polyscope, Qt? | web, **confermato o ribaltato dallo spike A10.S0** con misure (fps su 20k vertici, picking, editor 2D, testabilità, installazione) | A10, A11 |
-| D9 | Serve il front-end Blender (A15) e quando? | rinviato a dopo M3; solo se ti servono render, animazione o modellazione con gli strumenti di Blender | A15, Live Nodes |
+| D9 | Serve il front-end Blender (A15) e quando? | rinviato a dopo M3; solo se ti servono render, animazione o modellazione con gli strumenti di Blender | A15 |
 
 ---
 
@@ -411,7 +411,7 @@ Lettura prudente: con blocchi 3×3 e più termini un'iterazione VBD costerà qua
 **Preambolo comune (da incollare in testa a ogni prompt di avvio):**
 > Sei il sub-agent **<ID> <nome>** del progetto Pneuma. Leggi, in ordine: `docs/pneuma/PLAN.md` §0–§5, `docs/pneuma/CONTRACTS.md`, `docs/pneuma/agents/<ID>-*.md`. Regole: (1) tocca solo i file di tua proprietà (PLAN §6.3); (2) contract-first: se un contratto non basta scrivi `docs/pneuma/requests/<ID>-to-A00-<slug>.md` e prosegui con un adattatore locale; (3) test insieme al codice, mai dopo; (4) commit piccoli `<ID>: <messaggio>`; (5) nessuna costante fisica o di materiale senza fonte: usa `TODO(source)`; (6) non fingere risultati: se un test non passa, riportalo; (7) a fine lavoro esegui `tools/pneuma/run_all_tests.sh`, compila il **Log** in fondo al tuo brief e riassumi deviazioni e numeri misurati.
 
-**Definition of Done (ogni agente):** test di accettazione del brief verdi; nessuna regressione in `tools/pneuma/run_all_tests.sh` e in `python tests/run_tests.py` (Live Nodes); contratti rispettati (o richiesta di cambio aperta); Log compilato; nessun `TODO(source)` residuo se l'agente produce dati pubblici (preset).
+**Definition of Done (ogni agente):** test di accettazione del brief verdi; nessuna regressione in `tools/pneuma/run_all_tests.sh`; contratti rispettati (o richiesta di cambio aperta); Log compilato; nessun `TODO(source)` residuo se l'agente produce dati pubblici (preset).
 
 **Richieste di cambio contratto:** file in `docs/pneuma/requests/`; A00 (o tu) decide entro la sessione successiva; il contratto cambia solo con bump di versione in `CONTRACTS.md` e voce di ADR.
 
