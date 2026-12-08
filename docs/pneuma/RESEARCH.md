@@ -114,13 +114,11 @@ Fonti: [Surface-Only Liquids](https://www.cs.columbia.edu/cg/surfaceliquids) · 
 | Blender 5.1 (17 mar 2026) incorpora **Python 3.13**; il repo dichiara test su Blender 5.3 e `bpy==5.3.0` si installa e importa nel container — [note 5.1](https://developer.blender.org/docs/release_notes/5.1/python_api/), [DigitalProduction](https://digitalproduction.com/2026/03/19/blender-5-1-is-here/) | [S][N] |
 | Estensioni: i wheel vanno inclusi **non modificati** da PyPI, per piattaforma (`windows-x64`, `windows-arm64`, `macos-x64`, `macos-arm64`, `linux-x64`) — [manuale wheel](https://docs.blender.org/manual/en/5.1/advanced/extensions/python_wheels.html). Torch/Triton non sono pratici come wheel ⇒ worker esterno | [S] |
 | `gpu.compute.dispatch(shader, x, y, z)` esiste; esempio ufficiale con `GPUShaderCreateInfo`, `compute_source`, `local_group_size` e **image store** — [gpu.compute 5.2](https://docs.blender.org/api/5.2/gpu.compute.html), [esempio gpu.11.py](https://sources.debian.org/src/blender/5.0.1%2Bdfsg-1/doc/python_api/examples/gpu.11.py). Buffer di storage da Python: **non documentati** nei risultati | [S] |
-| Live Nodes: 30 file Python, ~7,6k righe, 89 nodi, motore a `bpy.app.timers`, override dei parametri per nome di canale, installer pip in `bpy.utils.user_resource('SCRIPTS', path="modules")`, manifest `blender_version_min = "4.2.0"`, licenza GPL-3.0-or-later; suite `tests/run_tests.py` | [C] |
-| Test headless di Live Nodes nel container: **51/51 in 29 s**, dopo l'installazione di `libegl1 libgl1 …` (senza `libEGL.so.1` il processo abortisce) | [M] |
 | Warp 1.20.0: CPU "x86_64", driver CUDA assente; **i kernel non si compilano da stringa/stdin** (`exec` non supportato) | [M] |
 
 ## 9. Licenze e brevetti (non è consulenza legale)
 
-- Add-on: GPL-3.0-or-later (come Live Nodes). Compatibili: Apache-2.0 (nedo, Warp, Newton), MIT (VSM), BSD (numpy/scipy). **Evitare** `triangle` (licenza non commerciale). [K]
+- Add-on: GPL-3.0-or-later. Compatibili: Apache-2.0 (nedo, Warp, Newton), MIT (VSM), BSD (numpy/scipy). **Evitare** `triangle` (licenza non commerciale). [K]
 - Checkpoint nedo: licenza dei dati di training da verificare (§1).
 - Brevetti PBD su vincoli di pressione (US 7,616,204; US 11,270,041): il piano usa **energia fisica del gas**, non il vincolo PBD; revisione legale prima della release. Scadenza non verificata. [K]
 - Non copiare asset/UI di CLO/Marvelous: prendiamo solo il *flusso di lavoro* (idee non protette), con nomi e icone nostri.
@@ -130,7 +128,6 @@ Fonti: [Surface-Only Liquids](https://www.cs.columbia.edu/cg/surfaceliquids) · 
 | Misura | Risultato |
 |---|---|
 | `pip install warp-lang scipy` / `bpy==5.3.0` | entrambi OK (pochi secondi) |
-| Suite Live Nodes | 51/51 in 29 s |
 | Gradiente membrana su Warp-CPU, scatter / gather (50×50 → 150×150 vertici) | 0,10→0,89 ms / 0,32→3,0 ms; JIT iniziale ≈ 1,9 s |
 
 ## 11. Cosa **non** ho potuto verificare

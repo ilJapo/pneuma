@@ -17,7 +17,7 @@ Ogni errore nei contratti si moltiplica per 14. Il `FakeBackend` permette a UI/b
 
 ## 3. Proprietà dei file
 Possiedi: `pneuma/__init__.py`, `pneuma/contracts.py`, `pneuma/frames.py`, `pneuma/errors.py`, `pneuma/solver/fake.py`, `pneuma/testing/conformance.py` (scheletro; A13 lo estende), `tools/pneuma/{bootstrap_env.sh,run_all_tests.sh,build_extension.py}`, `.github/workflows/pneuma.yml`, `pyproject.toml` in radice (non esiste ancora; solo sezioni `pneuma`), `docs/pneuma/CONTRACTS.md`, `docs/pneuma/adr/**`, `docs/pneuma/requests/**` (smistamento).
-**Non toccare:** `livenodes/**`, `tests/run_tests.py`, `README.md`, `dist/`. Il repo **non ha CI esistente** (`.github/` assente): la crei tu.
+**Non toccare:** `README.md`. Il repo **non ha CI esistente** (`.github/` assente): la crei tu.
 
 ## 4. Deliverable
 1. `pneuma/contracts.py` — dataclass `frozen` + `Protocol` per C2–C8, con `VERSION = "1.0"`; `to_json/from_json`, `content_hash`.
@@ -25,7 +25,7 @@ Possiedi: `pneuma/__init__.py`, `pneuma/contracts.py`, `pneuma/frames.py`, `pneu
 3. Sotto-pacchetti vuoti con `__init__.py`: `doc/ mesh/ energy/ gas/ solver/ service/ aero/ design/ testing/` + `py.typed`.
 4. `FakeBackend` (`pneuma/solver/fake.py`) e `pneuma/testing/conformance.py`.
 5. `tools/pneuma/bootstrap_env.sh` (da PLAN §8.3, idempotente), `run_all_tests.sh`, `build_extension.py` (stub per A15: costruisce lo zip come in `README.md`: `cd pneuma_blender && zip -r ../dist/pneuma.zip . -x '*__pycache__*'`).
-6. `.github/workflows/pneuma.yml` (ubuntu-latest: bootstrap → pytest unit+scenari → test dell'app headless; job separato e facoltativo con `bpy` per `python tests/run_tests.py`); nessun job GPU.
+6. `.github/workflows/pneuma.yml` (ubuntu-latest: bootstrap → pytest unit+scenari → test dell'app headless); nessun job GPU.
 7. `docs/pneuma/adr/0001-contracts-v1.md`: elenco delle differenze rispetto a v0.1 e decisioni prese sulle **domande aperte** (CONTRACTS.md, ultima sezione).
 8. `docs/pneuma/adr/TEMPLATE.md` e `docs/pneuma/requests/TEMPLATE.md`.
 
@@ -48,7 +48,6 @@ Produci: `pneuma.contracts` (tutto), `pneuma.frames`, `pneuma.errors`, `FakeBack
 | ID | Verifica |
 |---|---|
 | A00-T1 | `tools/pneuma/bootstrap_env.sh` su container pulito termina senza errori; `tools/pneuma/run_all_tests.sh` verde |
-| A00-T2 | `python tests/run_tests.py` (Live Nodes) continua a dare **51/51** |
 | A00-T3 | `Design.from_json(d.to_json()) == d` e `content_hash` stabile (ordine chiavi irrilevante) per l'esempio di CONTRACTS.md |
 | A00-T4 | `from_solver(to_solver(v)) == v` (property test su 1000 vettori), `det(R) = +1`, gravità `(0,0,−9.81)` → `(0,−9.81,0)` |
 | A00-T5 | `FakeBackend` supera tutta la suite di conformità e due run con lo stesso seed coincidono bit-a-bit |
