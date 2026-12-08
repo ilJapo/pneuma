@@ -68,4 +68,4 @@ Primi passi: A10.S0 (spike del toolkit con misure, ADR 0002), poi A10.0 (ui-spec
 ## 10. Log (da compilare)
 | Data | Sessione | Cosa è stato fatto | Numeri misurati | Deviazioni / richieste aperte |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-08 | prototipo v0 | scheletro UI web (`pneuma_app/ui/`): pianta + cartamodello P0, vista 3D, pannelli Fabric/Chamber/Flap, rete pneumatica, slider live, stepper; `ui-spec.md`; bozza ADR 0002 | 25 test pytest; walkthrough U7 col mouse OK; sim finta ~60 Hz su ~4,8k vertici | H1 adattatore locale al posto di A09; H2 entità `flaps` (richiesta A10-to-A00-flap-entity); S0 non completato (un solo candidato); A10-T7 in attesa dell'utente |
