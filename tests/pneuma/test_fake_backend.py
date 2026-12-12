@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from pneuma.contracts import (
+from pneuma.contracts_v1 import (
     CHAMBER_COLUMNS,
     M_AIR,
     R_GAS,

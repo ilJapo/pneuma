@@ -1,12 +1,12 @@
 # Pneuma CI. Written by A00; NOT yet executed on GitHub (see docs/pneuma/agents/A00-foundation.md log).
-# No GPU job: tests marked `gpu` run on the maintainer's NVIDIA machine (tools/pneuma/run_all_tests.sh --gpu).
+# The Live Nodes job was removed together with the add-on. No GPU job: tests marked `gpu` run on the maintainer's NVIDIA machine (tools/pneuma/run_all_tests.sh --gpu).
 name: pneuma
 
 on:
   push:
-    paths: ["pneuma/**", "pneuma_app/**", "tests/pneuma/**", "tools/pneuma/**", "pyproject.toml", "docs/pneuma/CONTRACTS.md", "docs/pneuma/contracts.schema.json", ".github/workflows/pneuma.yml"]
+    paths: ["pneuma/**", "pneuma_app/**", "tests/pneuma/**", "tools/pneuma/**", "pyproject.toml", "docs/pneuma/CONTRACTS.md", "docs/pneuma/contracts_v1.schema.json", ".github/workflows/pneuma.yml"]
   pull_request:
-    paths: ["pneuma/**", "pneuma_app/**", "tests/pneuma/**", "tools/pneuma/**", "pyproject.toml", "docs/pneuma/CONTRACTS.md", "docs/pneuma/contracts.schema.json", ".github/workflows/pneuma.yml"]
+    paths: ["pneuma/**", "pneuma_app/**", "tests/pneuma/**", "tools/pneuma/**", "pyproject.toml", "docs/pneuma/CONTRACTS.md", "docs/pneuma/contracts_v1.schema.json", ".github/workflows/pneuma.yml"]
   workflow_dispatch:
 
 jobs:
@@ -23,24 +23,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Bootstrap
-        run: tools/pneuma/bootstrap_env.sh
+        run: tools/pneuma/bootstrap_env.sh --solver
       - name: Unit and scenario tests
         run: tools/pneuma/run_all_tests.sh
-
-  live-nodes:
-    # Optional: the existing Blender add-on suite. Failures here must not block Pneuma work.
-    name: Live Nodes suite (bpy)
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: System libraries for bpy
-        run: sudo tools/pneuma/bootstrap_env.sh --system-libs
-      - name: Install bpy
-        run: |
-          python -m pip install "numpy>=1.26" "bpy==5.3.0"
-      - name: Run
-        run: python tests/run_tests.py

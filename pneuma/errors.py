@@ -13,14 +13,17 @@ import re
 _CODE_RE = re.compile(r"^[EW]-[A-Z]{2,5}-\d{4}$")
 
 #: code -> default message template. Owning agents register more with ``register_code``.
+#: NOTE: the simulation core (pneuma.doc / pneuma.mesh / pneuma_app.ui) already uses E-DOC-0000..0402,
+#: E-MESH-0001..0501, E-UI-* and W-SIM-* with its own messages (always passed explicitly). The
+#: ``contracts_v1`` document codes therefore live in the reserved block E-DOC-09xx / W-DOC-09xx.
 CODES: dict[str, str] = {
     # DOC: design document (A00/A01)
-    "E-DOC-0001": "Unknown reference: {what} does not exist. Create it or fix the id.",
-    "E-DOC-0002": "Entity key and id differ: key {key!r}, id {id!r}. Make them equal.",
-    "E-DOC-0003": "Invalid value for {field}: {detail}.",
-    "E-DOC-0004": "Malformed or incompatible document: {detail}.",
-    "E-DOC-0005": "Chamber {id!r} has no members: add the ribs/panels/welds that enclose it.",
-    "W-DOC-0101": "Fabric {id!r} has source 'TODO(source)': fine for experiments, forbidden in release presets.",
+    "E-DOC-0901": "Unknown reference: {what} does not exist. Create it or fix the id.",
+    "E-DOC-0902": "Entity key and id differ: key {key!r}, id {id!r}. Make them equal.",
+    "E-DOC-0903": "Invalid value for {field}: {detail}.",
+    "E-DOC-0904": "Malformed or incompatible document: {detail}.",
+    "E-DOC-0905": "Chamber {id!r} has no members: add the ribs/panels/welds that enclose it.",
+    "W-DOC-0901": "Fabric {id!r} has source 'TODO(source)': fine for experiments, forbidden in release presets.",
     # MESH: compilation (A02)
     "E-MESH-0401": "Chamber {id!r} is flat (V0={v0:.3g} m^3): leave an initial gap of at least 1% of its smallest side.",
     "E-MESH-0402": "Chamber {id!r} is not closed: the signed boundary does not sum to zero.",

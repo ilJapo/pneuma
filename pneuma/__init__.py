@@ -1,8 +1,5 @@
-"""Pneuma: modelling and simulation of inflatable structures (core, no UI).
+"""Pneuma — standalone simulation core for multi-chamber inflatable structures.
 
-Import hygiene (docs/pneuma/CONTRACTS.md, A00-T6): ``pneuma.contracts``,
-``pneuma.frames``, ``pneuma.errors`` and ``pneuma.doc`` import **numpy only** (no warp,
-scipy, torch or bpy), so they can also run inside Blender's Python (optional front-end A15).
+Pure Python/NumPy/Warp. Never imports ``bpy`` or any UI toolkit (PLAN §4.1).
 """
-
 __version__ = "0.1.0"

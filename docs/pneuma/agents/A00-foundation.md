@@ -2,7 +2,7 @@
 
 | Campo | Valore |
 |---|---|
-| Stato | **completato come proposta, in attesa di G0** (2026-12-12) |
+| Stato | **completato come proposta (`contracts_v1`), in attesa di G0 — da riconciliare con il nucleo di fase 1** (2026-12-12) |
 | Ondata / taglia | 0 / S (≈ 1 sessione) |
 | Dipende da | — |
 | Sblocca | tutti gli altri agenti (gate **G0**, revisione umana) |
@@ -17,7 +17,7 @@ Ogni errore nei contratti si moltiplica per 14. Il `FakeBackend` permette a UI/b
 
 ## 3. Proprietà dei file
 Possiedi: `pneuma/__init__.py`, `pneuma/contracts.py`, `pneuma/frames.py`, `pneuma/errors.py`, `pneuma/solver/fake.py`, `pneuma/testing/conformance.py` (scheletro; A13 lo estende), `tools/pneuma/{bootstrap_env.sh,run_all_tests.sh,build_extension.py}`, `.github/workflows/pneuma.yml`, `pyproject.toml` in radice (non esiste ancora; solo sezioni `pneuma`), `docs/pneuma/CONTRACTS.md`, `docs/pneuma/adr/**`, `docs/pneuma/requests/**` (smistamento).
-**Non toccare:** `livenodes/**`, `tests/run_tests.py`, `README.md`, `dist/`. Il repo **non ha CI esistente** (`.github/` assente): la crei tu.
+**Non toccare:** `README.md`. Il repo **non ha CI esistente** (`.github/` assente): la crei tu.
 
 ## 4. Deliverable
 1. `pneuma/contracts.py` — dataclass `frozen` + `Protocol` per C2–C8, con `VERSION = "1.0"`; `to_json/from_json`, `content_hash`.
@@ -25,7 +25,7 @@ Possiedi: `pneuma/__init__.py`, `pneuma/contracts.py`, `pneuma/frames.py`, `pneu
 3. Sotto-pacchetti vuoti con `__init__.py`: `doc/ mesh/ energy/ gas/ solver/ service/ aero/ design/ testing/` + `py.typed`.
 4. `FakeBackend` (`pneuma/solver/fake.py`) e `pneuma/testing/conformance.py`.
 5. `tools/pneuma/bootstrap_env.sh` (da PLAN §8.3, idempotente), `run_all_tests.sh`, `build_extension.py` (stub per A15: costruisce lo zip come in `README.md`: `cd pneuma_blender && zip -r ../dist/pneuma.zip . -x '*__pycache__*'`).
-6. `.github/workflows/pneuma.yml` (ubuntu-latest: bootstrap → pytest unit+scenari → test dell'app headless; job separato e facoltativo con `bpy` per `python tests/run_tests.py`); nessun job GPU.
+6. `.github/workflows/pneuma.yml` (ubuntu-latest: bootstrap → pytest unit+scenari → test dell'app headless); nessun job GPU.
 7. `docs/pneuma/adr/0001-contracts-v1.md`: elenco delle differenze rispetto a v0.1 e decisioni prese sulle **domande aperte** (CONTRACTS.md, ultima sezione).
 8. `docs/pneuma/adr/TEMPLATE.md` e `docs/pneuma/requests/TEMPLATE.md`.
 
@@ -48,7 +48,6 @@ Produci: `pneuma.contracts` (tutto), `pneuma.frames`, `pneuma.errors`, `FakeBack
 | ID | Verifica |
 |---|---|
 | A00-T1 | `tools/pneuma/bootstrap_env.sh` su container pulito termina senza errori; `tools/pneuma/run_all_tests.sh` verde |
-| A00-T2 | `python tests/run_tests.py` (Live Nodes) continua a dare **51/51** |
 | A00-T3 | `Design.from_json(d.to_json()) == d` e `content_hash` stabile (ordine chiavi irrilevante) per l'esempio di CONTRACTS.md |
 | A00-T4 | `from_solver(to_solver(v)) == v` (property test su 1000 vettori), `det(R) = +1`, gravità `(0,0,−9.81)` → `(0,−9.81,0)` |
 | A00-T5 | `FakeBackend` supera tutta la suite di conformità e due run con lo stesso seed coincidono bit-a-bit |
@@ -71,4 +70,4 @@ Primi passi: A00.1 (chiudi Q1–Q10), poi A00.2–A00.3. Non implementare fisica
 ## 10. Log (da compilare)
 | Data | Sessione | Cosa è stato fatto | Numeri misurati | Deviazioni / richieste aperte |
 |---|---|---|---|---|
-| 2026-12-12 | 1 (sessione unica, senza sub-agent; branch `claude/inflatable-structures-modeling-xbbu0f`, non `pneuma/A00-foundation`) | A00.1–A00.9 fatti: Q1–Q11 decise (ADR 0001), `contracts.py`/`frames.py`/`errors.py`, `FakeBackend`, suite di conformità (9 controlli), schema JSON, script, workflow, template. **A00.10 pronto: attende il gate G0** (`G0-review.md`) | 70 test in 0,77 s su Python 3.11.18/3.12.3/3.13.18; Live Nodes 51/51 in 13 s (A00-T2); bootstrap 3,2 s (ambiente non pulito); 7/7 backend difettosi bocciati; import hygiene OK | CI **non eseguita su GitHub**; `--solver/--blender/--system-libs` non provati; Q11 aggiunta (`snapshot()`); `mdot` precisato; riposo per faccia (Q1) da validare con A06/nedo |
+| 2026-12-12 | 1 (sessione unica, senza sub-agent; branch `claude/inflatable-structures-modeling-xbbu0f`) | A00.1–A00.9 come proposta: Q1–Q11 decise (ADR 0001), **`pneuma/contracts_v1.py`** (candidata rc1, non adottata dal nucleo), estensioni compatibili di `errors.py`/`frames.py`, `FakeBackend`, suite di conformità (9 controlli), schema JSON, script, workflow, template. Merge con la fase 1 del nucleo (19 commit arrivati durante il lavoro). **A00.10 pronto: attende il gate G0** (`G0-review.md`) | prima del merge 70 test su Python 3.11/3.12/3.13; dopo il merge 138 passati + 1 saltato (GPU) in 26 s; 7/7 backend difettosi bocciati; Live Nodes 51/51 (poi rimosso dal remoto) | CI **mai eseguita su GitHub**; `--solver/--blender/--system-libs` non provati; `contracts_v1` ≠ `contracts.py` del nucleo (da riconciliare); `snapshot()` (Q11) e `mdot` precisati |

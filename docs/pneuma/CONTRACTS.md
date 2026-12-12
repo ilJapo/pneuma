@@ -1,7 +1,7 @@
 # Pneuma — contratti condivisi (CONTRACTS)
 
-> **Versione:** `1.0rc1` (candidata) → diventa `1.0` quando l'utente approva il gate **G0**. Storia: `0.1-draft` (piano) → `1.0rc1` (A00, 2026-12-12).
-> **Fonte di verità del codice: `pneuma/contracts.py`** (dataclass e Protocol tipizzati, solo numpy) e `docs/pneuma/contracts.schema.json` (JSON Schema del `Design`, generato). Questo file ne è la descrizione e la motivazione; se divergono, vale il codice e va corretto questo file. I blocchi di codice qui sotto sono esemplificativi: i campi esatti sono nel codice. Le decisioni sulle domande aperte sono in fondo e in `adr/0001-contracts-v1.md`.
+> **Versione:** `0.1-draft` è il testo di questo file; **`1.0rc1`** è la candidata di A00 (2026-12-12), implementata e testata in `pneuma/contracts_v1.py` con schema generato `docs/pneuma/contracts_v1.schema.json`. Diventa `1.0` quando l'utente approva il gate **G0**.
+> **Stato del codice (importante):** il nucleo di simulazione oggi in uso importa il **sottoinsieme** `pneuma/contracts.py` e il modello di documento `pneuma/doc` (`Tube`, `Shell`, `Flap`, `Membrane`), costruiti nella fase 1 prima che A00 fosse completato. `contracts_v1.py` **non è ancora adottato** dal nucleo: come riconciliare i due (adottare, portare o fondere) è la decisione di G0, descritta in `G0-review.md` e `adr/0001-contracts-v1.md`. Finché non è deciso, in caso di divergenza fra codice e testo vale il codice che il nucleo esegue.
 > Cambiare un contratto dopo G0 richiede: richiesta in `docs/pneuma/requests/`, bump di versione qui, ADR.
 
 Indice: [C1 Unità e assi](#c1-unità-e-assi) · [C2 Design](#c2-design-schema-semplificato) · [C3 SimModel](#c3-simmodel-array-compilati) · [C4 SolverBackend e PSP](#c4-solverbackend-e-psp) · [C5 EnergyTerm](#c5-energyterm) · [C6 Controlli e telemetria](#c6-controlli-e-telemetria) · [C7 Scene d'oro](#c7-scene-doro) · [C8 Tier](#c8-tier-di-qualità) · [C9 Errori, log, determinismo](#c9-errori-log-determinismo-versioni)
@@ -35,7 +35,7 @@ def from_solver(v): return (v[0], -v[2],  v[1])
 
 ## C2 Design (schema semplificato)
 
-> *rc1:* tutte le dataclass sono `frozen`, le sequenze sono `tuple`, le mappe `dict[id → entità]`. Nel JSON compatto la chiave della mappa fornisce l'`id` (può mancare dentro l'oggetto). Tipi aggiunti (Q3): `EdgeRef` (entità + indice + `kind` `outline|ring|generatrix` + sotto-intervallo `t0..t1`), `VertexRef` (entità + coordinate parametriche `u,v`), `EntityRef` = stringa `"ribs/<id>"`, `Transform3D` (posizione + quaternione `w,x,y,z`), `WindSpec`, `Event`, `Gas`, `Issue`.
+> *rc1 (`contracts_v1.py`):* tutte le dataclass sono `frozen`, le sequenze sono `tuple`, le mappe `dict[id → entità]`. Nel JSON compatto la chiave della mappa fornisce l'`id` (può mancare dentro l'oggetto). Tipi aggiunti (Q3): `EdgeRef` (entità + indice + `kind` `outline|ring|generatrix` + sotto-intervallo `t0..t1`), `VertexRef` (entità + coordinate parametriche `u,v`), `EntityRef` = stringa `"ribs/<id>"`, `Transform3D` (posizione + quaternione `w,x,y,z`), `WindSpec`, `Event`, `Gas`, `Issue`.
 
 Documento **puro Python**, serializzabile in JSON (+ array in `.npz`), senza riferimenti a Blender. Identificatori stringa stabili. Tutti i campi hanno unità SI (C1).
 
@@ -224,7 +224,7 @@ Proprietà utile già verificata (A04): per il gas isotermo `H_ii = (nRT/V²)·g
 
 ## C6 Controlli e telemetria
 
-Nomi puntati, minuscoli, senza spazi: usabili come ingressi OSC/MIDI diretti (A12), come controlli della UI (A10) e, con A15, come canali CHOP in Live Nodes e proprietà keyframabili in Blender. Valori float; i booleani sono 0/1; i trigger sono fronti 0→1.
+Nomi puntati, minuscoli, senza spazi: usabili come ingressi OSC/MIDI diretti (A12), come controlli della UI (A10) e, con A15, come proprietà keyframabili in Blender. Valori float; i booleani sono 0/1; i trigger sono fronti 0→1.
 
 | Controllo (→ solver) | Unità | Note |
 |---|---|---|
@@ -291,13 +291,13 @@ Valori di partenza in `PLAN.md §4.6`; A13 li ricalibra con le misure e li pubbl
 
 ## Decisioni di A00 sulle domande aperte (rc1, in attesa di G0)
 
-Motivazioni e conseguenze per ogni agente: `adr/0001-contracts-v1.md`. Colonna "Dove": nel codice.
+Proposte implementate in `pneuma/contracts_v1.py`; motivazioni e conseguenze per ogni agente in `adr/0001-contracts-v1.md`. Il nucleo di fase 1 non le applica ancora (vedi l'intestazione). Colonna "Dove": nel codice di `contracts_v1`.
 
 | ID | Decisione | Dove |
 |---|---|---|
 | Q1 | Vertici fusi sulle cuciture/saldature conformi; le coordinate di riposo sono **per faccia**: `face_rest2d (F,3,2)` + `face_panel (F,)`; si mantiene `face_dminv`; l'*ease* sta nei lati di riposo | `SimModel` |
 | Q2 | `Weld(id, a: EdgeRef, b: EdgeRef, width=0.0, chambers=())` | `Weld` |
-| Q3 | Tipi definiti con esempio JSON nei test; `EntityRef` = `"<kind>/<id>"` (kind `panels|ribs|welds`); `BodyRef` = id stringa | `contracts.py`, `tests/pneuma/test_contracts.py` |
+| Q3 | Tipi definiti con esempio JSON nei test; `EntityRef` = `"<kind>/<id>"` (kind `panels|ribs|welds`); `BodyRef` = id stringa | `contracts_v1.py`, `tests/pneuma/test_contracts.py` |
 | Q4 | `Rib.grain: "axial" \| "hoop" \| "bias45" = "axial"` | `Rib` |
 | Q5 | `Controls(values, pin_targets, body_transforms)`; **"latest wins" per chiave** (`merged_with`); pose dei corpi come `Transform3D` (non `Mat4`: più compatto e non ambiguo) | `Controls` |
 | Q6 | PSP: JSON con prefisso di lunghezza di default, msgpack se importabile; shared memory binaria; **nessun import di msgpack nel nucleo** | `PSP_VERSION`; codec in A05b |

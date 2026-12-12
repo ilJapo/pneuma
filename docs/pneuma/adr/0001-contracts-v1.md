@@ -5,10 +5,16 @@
 | Stato | **proposto — in attesa del gate G0** (approvazione dell'utente) |
 | Data | 2026-12-12 |
 | Autore | A00 Foundation (eseguito in una sessione unica, senza sub-agent) |
-| Riguarda | `pneuma/contracts.py`, `pneuma/frames.py`, `pneuma/errors.py`, `docs/pneuma/CONTRACTS.md`, tutti gli agenti A01–A15 |
+| Riguarda | `pneuma/contracts_v1.py` (nuovo, **non ancora adottato dal nucleo**), `pneuma/errors.py` e `pneuma/frames.py` (estesi in modo compatibile), `docs/pneuma/CONTRACTS.md`, tutti gli agenti A01–A15 |
 
 ## Contesto
 `CONTRACTS.md` v0.1 era una bozza con lacune emerse scrivendo i brief (Q1–Q10). Ogni errore nei contratti si moltiplica per ogni agente che li usa, quindi A00 li ha trasformati in codice tipizzato e **testato**, e ha chiuso le domande con una decisione scritta. Il codice è la fonte di verità; `CONTRACTS.md` lo descrive.
+
+### Cosa è successo durante il lavoro
+Mentre scrivevo A00, altre sessioni hanno integrato sul branch la **fase 1 del nucleo**: un `pneuma/contracts.py` ridotto (sottoinsieme, 88 righe), il modello di documento `pneuma/doc` (`Tube`, `Shell`, `Flap`, `Membrane`), il compilatore di mesh, il solver VBD in Warp, un prototipo di UI e il PLAN v0.3 (strutture ibride). Non potevo saperlo: il mio ultimo `fetch` era precedente. Per non rompere un codice funzionante (61 test propri, misure su GPU nel suo rapporto) **non ho sostituito** i loro file: la mia candidata vive in `pneuma/contracts_v1.py`, accanto al loro `contracts.py`. Tre file erano in conflitto diretto e li ho risolti così:
+- `pneuma/errors.py`: tengo il mio, che è un **sovrainsieme compatibile** (stessa firma `PneumaError(code, message)`, più registro e contesto). I codici di `contracts_v1` stanno nel blocco riservato `E-DOC-09xx` / `W-DOC-0901`, perché il nucleo usa già `E-DOC-0000…0402` con altri significati.
+- `pneuma/frames.py`: tengo il loro `to_solver/from_solver` **invariati** (float64 per qualsiasi ingresso: il bridge della UI e il compilatore ne dipendono) e aggiungo `mat_to_solver`, `mat_from_solver`, `transform_to_solver`.
+- `pneuma/contracts.py`, `pneuma/doc`, `pneuma/__init__.py`, `gas/`, `mesh/`: **i loro**, senza modifiche.
 
 ## Decisioni
 Tabella sintetica in `CONTRACTS.md` (sezione finale). Qui le motivazioni e chi ne è toccato.
@@ -45,6 +51,8 @@ Tabella sintetica in `CONTRACTS.md` (sezione finale). Qui le motivazioni e chi n
 7. **Aggiunte non richieste dal brief ma necessarie:** `ModelMap`, `ChamberTable/PortTable/FabricTable/ColliderTable` (i campi `chambers/ports/fabrics/colliders` di C3 erano "tabella" senza struttura), `Expectation`/`GoldenScene` (C7), `SimModel.check_shapes()`.
 
 ## Conseguenze per gli altri agenti (da leggere prima di lanciarli)
+Questa tabella vale **se** `contracts_v1` viene adottato; la scelta è la decisione 0 di `G0-review.md`.
+
 | Agente | Cosa cambia |
 |---|---|
 | A01 | implementa `diff/patch` sul JSON del `Design` (sottoinsieme RFC 6902); estende `validate` con regole di dominio; non cambia i tipi |
@@ -55,12 +63,12 @@ Tabella sintetica in `CONTRACTS.md` (sezione finale). Qui le motivazioni e chi n
 | A13 | estende la suite; ricalibra i Tier |
 
 ## Verifica (misurata in questa sessione)
-- `python -m pytest`: **70 test verdi in 0,77 s** (Python 3.13.18, numpy 2.5.3; stesso esito su 3.11 e 3.12), tra cui:
+- Prima del merge: **70 test miei verdi in 0,77 s** su Python 3.11.18, 3.12.3 e 3.13.18 (numpy 2.4–2.5). Dopo il merge con il remoto: **138 test verdi + 1 saltato in 26 s** (Python 3.13.18, warp 1.20.1 su CPU): i 61 test del nucleo (invariati rispetto alla base, che li passa da sola) più i miei 77. Il test saltato è quello che richiede la GPU NVIDIA. Fra i miei:
   - round trip JSON e hash stabile del `Design` (esempio di `CONTRACTS.md` letto dal file, più un documento con ogni tipo di entità);
   - 1000 vettori casuali nei due sensi, `det(R) = +1`, gravità `(0,0,−9.81) → (0,−9.81,0)`, destrorsità conservata;
   - `FakeBackend` supera i **9 controlli di conformità**, e **7 backend volutamente difettosi vengono bocciati** dal controllo giusto (allocazione in `read`, non determinismo, legge dei gas violata, `dt` per sotto-passo, `set_controls` che solleva, `reset` ignorato, buffer di dimensione errata accettato);
   - import hygiene in un sottoprocesso isolato: nessun `warp/scipy/bpy/torch/triton/msgpack` (e il rilevamento è stato provato su un modulo noto).
-- La suite Live Nodes esistente: **51/51 in 13 s** con `bpy 5.3.0` (A00-T2).
+- La suite Live Nodes: era **51/51 in 13 s** con `bpy 5.3.0` quando l'ho eseguita (A00-T2). Poco dopo il remoto ha **rimosso l'add-on Live Nodes**: A00-T2 non si applica più e ho tolto dal workflow il job `live-nodes`.
 - Il controllo di conformità sugli snapshot ha trovato un'imprecisione del *mio test*, non del backend: `mdot` non è ripristinabile (è un flusso dell'ultimo passo). Corretto il test e precisato il contratto (Q9).
 
 ## Cosa NON è verificato
@@ -69,3 +77,5 @@ Tabella sintetica in `CONTRACTS.md` (sezione finale). Qui le motivazioni e chi n
 - `bootstrap_env.sh` provato in 3,2 s su un ambiente che aveva già numpy/pytest/pyyaml: **non è un container pulito**; i percorsi `--solver`, `--blender`, `--system-libs` non sono stati eseguiti.
 - `FakeBackend` non contiene fisica del tessuto: la mappa pressione→scala è cosmetica e non va usata per misure.
 - Il riposo per faccia (Q1) e l'adattamento di nedo (A06) non sono stati provati contro il codice di nedo.
+- `contracts_v1` **non è usato dal nucleo**: nessun test mostra ancora che il solver reale (`VbdBackend`) soddisfi la suite di conformità; vedi l'esito dell'esperimento in `G0-review.md`.
+- Il confronto fra il modello `pneuma.doc` del nucleo e il mio `Design` (Rib/Panel/Seam/Weld) è fatto leggendo il codice, non con test di equivalenza.

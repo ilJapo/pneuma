@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-import pneuma.contracts as c
+import pneuma.contracts_v1 as c
 from pneuma.errors import PneumaError
 from pneuma.testing.conformance import make_sphere_model
 
@@ -103,7 +103,7 @@ def test_malformed_documents_are_rejected_with_a_code(mutate, code_part):
     mutate(j)
     with pytest.raises(PneumaError) as exc:
         c.Design.from_json(json.dumps(j))
-    assert exc.value.code == "E-DOC-0004" and code_part in str(exc.value)
+    assert exc.value.code == "E-DOC-0904" and code_part in str(exc.value)
 
 
 def test_not_json_and_non_finite():
@@ -123,12 +123,12 @@ def test_validate_reports_dangling_references_and_bad_ranges():
         "fabrics": {"nylon": c.Fabric("wrong_id", "film", -1.0, 1.0, 1.0)},
     })  # fmt: skip
     codes = {(i.code, i.where) for i in broken.validate()}
-    assert ("E-DOC-0001", "ribs/r0") in codes  # unknown fabric
-    assert ("E-DOC-0001", "pumps/p0") in codes
-    assert ("E-DOC-0005", "chambers/c0") in codes  # no members
-    assert ("E-DOC-0002", "fabrics/nylon") in codes  # key != id
-    assert ("E-DOC-0003", "fabrics/wrong_id") in codes  # negative stiffness (located by the item's id)
-    assert ("E-DOC-0003", "ribs/r0") in codes  # 1 radius for 2 spine points
+    assert ("E-DOC-0901", "ribs/r0") in codes  # unknown fabric
+    assert ("E-DOC-0901", "pumps/p0") in codes
+    assert ("E-DOC-0905", "chambers/c0") in codes  # no members
+    assert ("E-DOC-0902", "fabrics/nylon") in codes  # key != id
+    assert ("E-DOC-0903", "fabrics/wrong_id") in codes  # negative stiffness (located by the item's id)
+    assert ("E-DOC-0903", "ribs/r0") in codes  # 1 radius for 2 spine points
 
 
 def test_entity_refs():

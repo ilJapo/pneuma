@@ -20,7 +20,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from pneuma.contracts import (
+from pneuma.contracts_v1 import (
     CHAMBER_COLUMNS,
     R_GAS,
     ChamberTable,

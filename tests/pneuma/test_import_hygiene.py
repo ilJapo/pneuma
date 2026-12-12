@@ -11,7 +11,7 @@ FORBIDDEN = ("warp", "scipy", "bpy", "torch", "triton", "msgpack")
 def test_core_modules_do_not_import_heavy_dependencies():
     code = (
         f"import sys; sys.path.insert(0, {str(ROOT)!r})\n"
-        "import pneuma.contracts, pneuma.frames, pneuma.errors, pneuma.doc, pneuma.solver.fake, pneuma.testing.conformance\n"
+        "import pneuma.contracts, pneuma.contracts_v1, pneuma.frames, pneuma.errors, pneuma.doc, pneuma.solver.fake, pneuma.testing.conformance\n"
         f"bad = [m for m in {FORBIDDEN!r} if m in sys.modules]\n"
         "print(','.join(bad)); sys.exit(1 if bad else 0)"
     )

@@ -3,7 +3,7 @@
 #
 #   tools/pneuma/bootstrap_env.sh              core only: numpy + pytest + pyyaml (all the core needs)
 #   tools/pneuma/bootstrap_env.sh --solver     also scipy + warp-lang (VBD solver, A05)
-#   tools/pneuma/bootstrap_env.sh --blender    also bpy (Live Nodes suite / optional front-end A15)
+#   tools/pneuma/bootstrap_env.sh --blender    also bpy (only for the optional Blender front-end A15)
 #   tools/pneuma/bootstrap_env.sh --system-libs  ONLY installs the apt libraries bpy needs (root), then exits
 #
 # Creates ./.venv (with system site packages) unless VIRTUAL_ENV is already active.

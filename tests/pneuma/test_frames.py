@@ -13,8 +13,8 @@ from pneuma.frames import (
 
 
 def test_gravity_maps_to_minus_y():
-    assert to_solver((0.0, 0.0, -9.81)) == (0.0, -9.81, 0.0)
-    assert from_solver((0.0, -9.81, 0.0)) == (0.0, 0.0, -9.81)
+    assert np.array_equal(to_solver((0.0, 0.0, -9.81)), [0.0, -9.81, 0.0])
+    assert np.array_equal(from_solver((0.0, -9.81, 0.0)), [0.0, 0.0, -9.81])
 
 
 def test_rotation_is_proper():
@@ -27,12 +27,13 @@ def test_vector_roundtrip_1000_random():
     pts = rng.normal(size=(1000, 3))
     assert np.array_equal(from_solver(to_solver(pts)), pts)
     for v in pts[:50]:
-        assert from_solver(to_solver(tuple(v))) == tuple(v)
+        assert np.array_equal(from_solver(to_solver(tuple(v))), v)
 
 
-def test_dtype_preserved():
+def test_output_is_float64_whatever_the_input():
+    # behaviour of the core's original implementation, which the UI bridge and the mesh compiler rely on
     x = np.arange(12, dtype=np.float32).reshape(4, 3)
-    assert to_solver(x).dtype == np.float32
+    assert to_solver(x).dtype == np.float64 and from_solver(x).dtype == np.float64
 
 
 def test_handedness_preserved():
@@ -64,7 +65,8 @@ def test_transform_to_solver():
 def test_bad_shapes_raise():
     import pytest
 
+    for bad in ((1.0, 2.0), np.zeros((4, 2))):
+        with pytest.raises((ValueError, IndexError)):
+            to_solver(bad)
     with pytest.raises(ValueError):
-        to_solver((1.0, 2.0))
-    with pytest.raises(ValueError):
-        to_solver(np.zeros((4, 2)))
+        mat_to_solver(np.zeros((2, 2)))

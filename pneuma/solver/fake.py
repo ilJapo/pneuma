@@ -23,7 +23,7 @@ import time
 
 import numpy as np
 
-from pneuma.contracts import (
+from pneuma.contracts_v1 import (
     CHAMBER_COLUMNS,
     M_AIR,
     R_GAS,
@@ -50,7 +50,7 @@ _NAME_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_\-]+)+$")
 
 
 class FakeBackend:
-    """Implements :class:`pneuma.contracts.SolverBackend` with no external dependencies."""
+    """Implements :class:`pneuma.contracts_v1.SolverBackend` with no external dependencies."""
 
     name = "fake"
 
