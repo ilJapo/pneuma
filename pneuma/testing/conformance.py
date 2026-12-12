@@ -199,7 +199,11 @@ def check_step_repeatable(factory: BackendFactory, model: SimModel, cfg: SolverC
     assert np.array_equal(runs[0][1], runs[1][1]), "chamber telemetry differs between identical runs"
 
 
-def check_read_zero_alloc(factory: BackendFactory, model: SimModel, cfg: SolverConfig | None = None) -> None:
+def check_read_zero_alloc(factory: BackendFactory, model: SimModel, cfg: SolverConfig | None = None,
+                          overhead_allowance: int = 2048) -> None:  # fmt: skip
+    """``read`` must not allocate arrays. ``overhead_allowance`` (bytes, over 50 calls) tolerates fixed
+    interpreter/launch overhead; a backend with such overhead should also prove that it does not
+    grow with the model (see ``tests/pneuma/test_core_conformance.py``)."""
     be = _loaded(factory, model, cfg)
     be.step(DT)
     out = ReadBuffers.for_model(model)
@@ -217,7 +221,7 @@ def check_read_zero_alloc(factory: BackendFactory, model: SimModel, cfg: SolverC
         if not was_tracing:
             tracemalloc.stop()
     grown = peak - base
-    assert grown < 2048, f"read() allocated up to {grown} bytes over 50 calls; expected ~0"
+    assert grown < overhead_allowance, f"read() allocated up to {grown} bytes over 50 calls; allowed {overhead_allowance}"
     be.close()
 
 

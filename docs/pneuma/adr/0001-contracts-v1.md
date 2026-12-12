@@ -63,7 +63,7 @@ Questa tabella vale **se** `contracts_v1` viene adottato; la scelta è la decisi
 | A13 | estende la suite; ricalibra i Tier |
 
 ## Verifica (misurata in questa sessione)
-- Prima del merge: **70 test miei verdi in 0,77 s** su Python 3.11.18, 3.12.3 e 3.13.18 (numpy 2.4–2.5). Dopo il merge con il remoto: **138 test verdi + 1 saltato in 26 s** (Python 3.13.18, warp 1.20.1 su CPU): i 61 test del nucleo (invariati rispetto alla base, che li passa da sola) più i miei 77. Il test saltato è quello che richiede la GPU NVIDIA. Fra i miei:
+- Prima del merge: **70 test miei verdi in 0,77 s** su Python 3.11.18, 3.12.3 e 3.13.18 (numpy 2.4–2.5). Dopo il merge con il remoto: **145 test verdi, 1 saltato, 2 `xfail` in 27 s** (Python 3.13.18, warp 1.20.1 su CPU): i 61 test del nucleo (invariati rispetto alla base, che li passa da sola) più i miei 85. Il test saltato richiede la GPU NVIDIA; i due `xfail` sono lacune note del solver reale (sotto). Fra i miei:
   - round trip JSON e hash stabile del `Design` (esempio di `CONTRACTS.md` letto dal file, più un documento con ogni tipo di entità);
   - 1000 vettori casuali nei due sensi, `det(R) = +1`, gravità `(0,0,−9.81) → (0,−9.81,0)`, destrorsità conservata;
   - `FakeBackend` supera i **9 controlli di conformità**, e **7 backend volutamente difettosi vengono bocciati** dal controllo giusto (allocazione in `read`, non determinismo, legge dei gas violata, `dt` per sotto-passo, `set_controls` che solleva, `reset` ignorato, buffer di dimensione errata accettato);
@@ -77,5 +77,5 @@ Questa tabella vale **se** `contracts_v1` viene adottato; la scelta è la decisi
 - `bootstrap_env.sh` provato in 3,2 s su un ambiente che aveva già numpy/pytest/pyyaml: **non è un container pulito**; i percorsi `--solver`, `--blender`, `--system-libs` non sono stati eseguiti.
 - `FakeBackend` non contiene fisica del tessuto: la mappa pressione→scala è cosmetica e non va usata per misure.
 - Il riposo per faccia (Q1) e l'adattamento di nedo (A06) non sono stati provati contro il codice di nedo.
-- `contracts_v1` **non è usato dal nucleo**: nessun test mostra ancora che il solver reale (`VbdBackend`) soddisfi la suite di conformità; vedi l'esito dell'esperimento in `G0-review.md`.
+- `contracts_v1` **non è usato dal nucleo**. Il solver reale (`VbdBackend`), provato su CPU con un adattatore di soli tipi, passa 7 controlli su 9; le lacune sono `snapshot()` (Q11) e il rifiuto dei buffer errati con `E-SOLV-0002`; `read` ha un overhead fisso di ~7,4 KB ogni 50 chiamate, indipendente dalla taglia (misurato da 26 a 1986 vertici). Dettagli in `G0-review.md`. Su GPU non provato.
 - Il confronto fra il modello `pneuma.doc` del nucleo e il mio `Design` (Rib/Panel/Seam/Weld) è fatto leggendo il codice, non con test di equivalenza.
