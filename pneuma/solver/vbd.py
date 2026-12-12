@@ -20,7 +20,8 @@ import time
 import numpy as np
 import warp as wp
 
-from ..contracts import CHAMBER_COLUMNS, Controls, ReadBuffers, SolverConfig, StepStats
+from ..contracts import CHAMBER_COLUMNS, Controls, ReadBuffers, SolverConfig, StateSnapshot, StepStats
+from ..errors import PneumaError
 from ..gas import GasNetwork
 from . import kernels_wp as K
 
@@ -113,13 +114,31 @@ class VbdBackend:
         self._upload_gas()
         self._volumes()
 
-    def reset(self, snapshot=None):
-        wp.copy(self.x, self.pin_pos)
-        self.v.zero_()
-        self.gas.reset()
-        self.sim_time = 0.0
+    def reset(self, snapshot: StateSnapshot | None = None):
+        """Back to the compiled initial state, or to ``snapshot`` (from :meth:`snapshot`)."""
+        if snapshot is None:
+            wp.copy(self.x, self.pin_pos)
+            self.v.zero_()
+            self.gas.reset()
+            self.sim_time = 0.0
+        else:
+            if snapshot.positions.shape != (self.N, 3) or snapshot.velocities.shape != (self.N, 3):
+                raise PneumaError("E-SOLV-0002", f"snapshot is for {snapshot.positions.shape[0]} vertices, model has {self.N}")
+            if self.C and (snapshot.chamber_n is None or len(snapshot.chamber_n) != self.C):
+                raise PneumaError("E-SOLV-0002", f"snapshot needs chamber_n for {self.C} chambers")
+            self.x.assign(np.ascontiguousarray(snapshot.positions, np.float32))
+            self.v.assign(np.ascontiguousarray(snapshot.velocities, np.float32))
+            self.gas.n = np.array(snapshot.chamber_n, np.float64) if self.C else self.gas.n
+            self.gas.mdot[:] = 0
+            self.sim_time = float(snapshot.sim_time)
         self._upload_gas()
         self._volumes()
+
+    def snapshot(self) -> StateSnapshot:
+        """Copy of everything needed to resume: positions, velocities, time and the gas amount per chamber.
+        Controls are not part of it (the session owns them); volumes and pressures follow from geometry."""
+        return StateSnapshot(self.x.numpy().copy(), self.v.numpy().copy(), float(self.sim_time),
+                             self.gas.n.copy() if self.C else None)
 
     def set_controls(self, c: Controls | dict):
         if isinstance(c, dict):
@@ -268,6 +287,11 @@ class VbdBackend:
                               face_strain=np.zeros(self.F, np.float32),
                               face_tension=np.zeros((self.F, 2), np.float32),
                               chambers=np.zeros((self.C, len(CHAMBER_COLUMNS))))
+        for name, want in (("positions", (self.N, 3)), ("velocities", (self.N, 3)), ("face_strain", (self.F,)),
+                           ("face_tension", (self.F, 2)), ("chambers", (self.C, len(CHAMBER_COLUMNS)))):
+            buf = getattr(out, name)
+            if buf is not None and buf.shape != want and not (name == "chambers" and self.C == 0):
+                raise PneumaError("E-SOLV-0002", f"read buffer {name} has shape {buf.shape}, expected {want}")
         out.positions[:] = self.x.numpy()
         if out.velocities is not None:
             out.velocities[:] = self.v.numpy()

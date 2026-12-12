@@ -5,7 +5,7 @@
 ## La situazione, in due righe
 Mentre completavo A00, altre sessioni hanno integrato la **fase 1 del nucleo** (modello `pneuma.doc` con `Tube/Shell/Flap/Membrane`, compilatore, solver VBD, UI, PLAN v0.3). Il nucleo usa un `pneuma/contracts.py` **ridotto**. Non l'ho toccato: la candidata completa è in **`pneuma/contracts_v1.py`**, testata a parte, e per ora non è usata da nessuno.
 
-## Cosa c'è (145 test verdi, 1 saltato per mancanza di GPU, 2 `xfail` = lacune note, dopo il merge)
+## Cosa c'è (149 test verdi, 1 saltato per mancanza di GPU, dopo il merge)
 - `contracts_v1.py`: `Design` (JSON ↔ oggetti, hash stabile, validazione strutturale), `SimModel`, `SolverBackend` (con `snapshot()`), `EnergyTerm`, `Tier`, comandi di `Session`; solo numpy.
 - `errors.py` (registro dei codici, compatibile con le chiamate del nucleo), `frames.py` (funzioni aggiunte, quelle esistenti invariate).
 - `FakeBackend` + suite di conformità (9 controlli, provati anche *contro* 7 backend difettosi).
@@ -21,16 +21,16 @@ Mentre completavo A00, altre sessioni hanno integrato la **fase 1 del nucleo** (
 | 4 | Formato delle patch = sottoinsieme di RFC 6902 | provvisorio: A01 può proporre altro |
 
 ## Il solver reale del nucleo soddisfa il contratto v1? (misurato, CPU, Warp 1.20.1)
-Ho eseguito la suite di conformità su `VbdBackend` tramite un adattatore che traduce soltanto i tipi (`tests/pneuma/test_core_conformance.py`). **Passa 7 controlli su 9** così com'è; le due lacune sono `xfail` rigidi (diventano un errore il giorno in cui il nucleo le chiude, per ricordare di togliere il segno).
+Ho eseguito la suite di conformità su `VbdBackend` tramite un adattatore che traduce soltanto i tipi (`tests/pneuma/test_core_conformance.py`). All'inizio ne passava **7 su 9**; ho chiuso le due lacune con correzioni additive in `pneuma/solver/vbd.py` e `pneuma/contracts.py`, e ora **passa tutti e 9**:
 
 | Controllo | Esito sul solver reale |
 |---|---|
 | reset/load deterministici · `step` ripetibile · `set_controls` da due thread · legge dei gas `pV = nRT` · `dt` totale con `sim_time` corretto · `close` idempotente | passano |
-| `read` senza allocazioni | passa **con tolleranza**: ~7,4 KB fissi ogni 50 letture, identici da 26 a 1986 vertici (overhead di lancio dei kernel, non copie di array); con la soglia stretta di 2 KB fallirebbe |
-| buffer di dimensione errata rifiutato con `E-SOLV-0002` | **lacuna**: `read` lascia uscire un `ValueError` di numpy (3 righe di correzione, file di A05a) |
-| `snapshot()` e `reset(snapshot)` | **lacuna (Q11)**: `snapshot()` non esiste e `reset` ignora l'argomento; serve a `Session.snapshot/restore` (A09) |
+| `read` senza allocazioni | passa **con tolleranza**: ~7,4 KB fissi ogni 50 letture, identici da 26 a 1986 vertici (overhead di lancio dei kernel, non copie di array); con la soglia stretta di 2 KB fallirebbe. Un test dedicato verifica che non cresca col modello |
+| buffer di dimensione errata rifiutato con `E-SOLV-0002` | passa (era: `ValueError` di numpy) |
+| `snapshot()` e `reset(snapshot)` | passano (erano assenti). Test più forte: riprendere da uno snapshot dà **la stessa traiettoria bit a bit** di una corsa continua (arch shelter a 2 archi, gravità, 3 camere, pompe, lembi); uno snapshot di un altro modello è rifiutato |
 
-Differenze non coperte dai test: `capabilities()` restituisce un `dict` (v1: `Caps`), `StepStats.max_strain` è `nan`, il `Controls` del nucleo non ha `body_transforms` (serve a U5). Questa tabella è il lavoro concreto per far adottare il contratto al nucleo: piccolo, e quasi tutto in `pneuma/solver/vbd.py`.
+Differenze non coperte dai test: `capabilities()` restituisce un `dict` (v1: `Caps`), `StepStats.max_strain` è `nan`, il `Controls` del nucleo non ha `body_transforms` (serve a U5), e `reset()` del nucleo non azzera i controlli (il `FakeBackend` v1 sì: da decidere con A09).
 
 ## Limiti dichiarati
 - La CI non è mai girata su GitHub; `bootstrap_env.sh` provato solo su un ambiente con numpy/pytest già presenti.

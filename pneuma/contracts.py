@@ -73,6 +73,16 @@ class StepStats:
 
 
 @dataclass
+class StateSnapshot:
+    """Restorable state of a backend, solver frame (Q11; same fields as ``contracts_v1.StateSnapshot``)."""
+    positions: np.ndarray                      # (N,3) f32
+    velocities: np.ndarray                     # (N,3) f32
+    sim_time: float = 0.0
+    chamber_n: np.ndarray | None = None        # (C,) f64 moles of gas per chamber
+    extra: dict = field(default_factory=dict)
+
+
+@dataclass
 class Controls:
     """Controls (proposal Q5): dotted C6 names -> float. Latest wins."""
     values: dict = field(default_factory=dict)
