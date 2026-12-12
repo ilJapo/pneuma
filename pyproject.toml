@@ -1,0 +1,27 @@
+# Pneuma (inflatable-structure modelling). Only the `pneuma` sections live here: the existing
+# Blender add-on (livenodes/) is built and tested as described in README.md.
+[project]
+name = "pneuma"
+version = "0.1.0"
+description = "Modelling and simulation of inflatable structures (core, standalone)."
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26"]
+license = { text = "GPL-3.0-or-later" }
+
+[project.optional-dependencies]
+solver = ["scipy", "warp-lang"]
+test = ["pytest>=8", "pyyaml"]
+
+[tool.setuptools.packages.find]
+include = ["pneuma*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/pneuma"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+    "gpu: needs a CUDA GPU (run on the user's machine or a GPU runner)",
+    "blender: needs bpy (optional front-end A15 / Live Nodes suite)",
+    "slow: takes more than a few seconds",
+    "perf: performance measurement (warns, does not fail, unless stated)",
+]

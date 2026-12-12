@@ -1,0 +1,845 @@
+{
+  "$defs": {
+    "Anchor": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EdgeRef"
+            },
+            {
+              "$ref": "#/$defs/VertexRef"
+            }
+          ]
+        },
+        "stiffness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "target"
+      ],
+      "type": "object"
+    },
+    "Chamber": {
+      "additionalProperties": false,
+      "properties": {
+        "gas": {
+          "$ref": "#/$defs/Gas"
+        },
+        "id": {
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "gas"
+      ],
+      "type": "object"
+    },
+    "Collider": {
+      "additionalProperties": false,
+      "properties": {
+        "friction": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "shape": {
+          "enum": [
+            "plane",
+            "sphere",
+            "box",
+            "mesh"
+          ]
+        }
+      },
+      "required": [
+        "shape"
+      ],
+      "type": "object"
+    },
+    "Design": {
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Anchor"
+          },
+          "type": "object"
+        },
+        "chambers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Chamber"
+          },
+          "type": "object"
+        },
+        "colliders": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Collider"
+          },
+          "type": "object"
+        },
+        "fabrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Fabric"
+          },
+          "type": "object"
+        },
+        "leaks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Leak"
+          },
+          "type": "object"
+        },
+        "panels": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Panel"
+          },
+          "type": "object"
+        },
+        "pumps": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Pump"
+          },
+          "type": "object"
+        },
+        "ribs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Rib"
+          },
+          "type": "object"
+        },
+        "scenario": {
+          "$ref": "#/$defs/Scenario"
+        },
+        "seams": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Seam"
+          },
+          "type": "object"
+        },
+        "tethers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Tether"
+          },
+          "type": "object"
+        },
+        "units": {
+          "enum": [
+            "SI"
+          ]
+        },
+        "valves": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Valve"
+          },
+          "type": "object"
+        },
+        "version": {
+          "type": "string"
+        },
+        "welds": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Weld"
+          },
+          "type": "object"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "EdgeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entity": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "outline",
+            "ring",
+            "generatrix"
+          ]
+        },
+        "t0": {
+          "type": "number"
+        },
+        "t1": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "entity",
+        "index"
+      ],
+      "type": "object"
+    },
+    "Event": {
+      "additionalProperties": false,
+      "properties": {
+        "control": {
+          "type": "string"
+        },
+        "ramp": {
+          "type": "number"
+        },
+        "time": {
+          "type": "number"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "time",
+        "control",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Fabric": {
+      "additionalProperties": false,
+      "properties": {
+        "bend_bias": {
+          "type": "number"
+        },
+        "bend_warp": {
+          "type": "number"
+        },
+        "bend_weft": {
+          "type": "number"
+        },
+        "buckling_ratio": {
+          "type": "number"
+        },
+        "damping": {
+          "type": "number"
+        },
+        "density": {
+          "type": "number"
+        },
+        "friction": {
+          "type": "number"
+        },
+        "gas_tight": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "k_shear": {
+          "type": "number"
+        },
+        "k_warp": {
+          "type": "number"
+        },
+        "k_weft": {
+          "type": "number"
+        },
+        "kind": {
+          "enum": [
+            "woven",
+            "film",
+            "elastomer"
+          ]
+        },
+        "max_strain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "thickness": {
+          "type": "number"
+        },
+        "toe_strain": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "k_warp",
+        "k_weft",
+        "k_shear"
+      ],
+      "type": "object"
+    },
+    "Gas": {
+      "additionalProperties": false,
+      "properties": {
+        "T_K": {
+          "type": "number"
+        },
+        "gamma": {
+          "type": "number"
+        },
+        "model": {
+          "enum": [
+            "isothermal",
+            "polytropic"
+          ]
+        },
+        "n_mol": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p_gauge_init": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "Leak": {
+      "additionalProperties": false,
+      "properties": {
+        "a_eff": {
+          "type": "number"
+        },
+        "chamber_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "chamber_id",
+        "a_eff"
+      ],
+      "type": "object"
+    },
+    "Panel": {
+      "additionalProperties": false,
+      "properties": {
+        "fabric_id": {
+          "type": "string"
+        },
+        "grain_angle": {
+          "type": "number"
+        },
+        "holes": {
+          "items": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "layer": {
+          "type": "integer"
+        },
+        "mesh_hint": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outline": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "placement": {
+          "$ref": "#/$defs/Transform3D"
+        }
+      },
+      "required": [
+        "fabric_id",
+        "outline"
+      ],
+      "type": "object"
+    },
+    "Pump": {
+      "additionalProperties": false,
+      "properties": {
+        "chamber_id": {
+          "type": "string"
+        },
+        "curve": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flow": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "p_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "chamber_id"
+      ],
+      "type": "object"
+    },
+    "Rib": {
+      "additionalProperties": false,
+      "properties": {
+        "caps": {
+          "enum": [
+            "flat",
+            "dome",
+            "none"
+          ]
+        },
+        "chamber_id": {
+          "type": "string"
+        },
+        "fabric_id": {
+          "type": "string"
+        },
+        "grain": {
+          "enum": [
+            "axial",
+            "hoop",
+            "bias45"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "radius": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "segments": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spine": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "fabric_id",
+        "chamber_id",
+        "spine",
+        "radius"
+      ],
+      "type": "object"
+    },
+    "Scenario": {
+      "additionalProperties": false,
+      "properties": {
+        "atmosphere": {
+          "type": "number"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/Event"
+          },
+          "type": "array"
+        },
+        "gravity": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "wind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "Seam": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/EdgeRef"
+        },
+        "b": {
+          "$ref": "#/$defs/EdgeRef"
+        },
+        "ease": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "sew",
+            "weld",
+            "zip"
+          ]
+        },
+        "slip": {
+          "type": "boolean"
+        },
+        "stiffness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "type": "object"
+    },
+    "Tether": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/VertexRef"
+        },
+        "b": {
+          "$ref": "#/$defs/VertexRef"
+        },
+        "id": {
+          "type": "string"
+        },
+        "k": {
+          "type": "number"
+        },
+        "rest_length": {
+          "type": "number"
+        },
+        "tension_only": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "rest_length",
+        "k"
+      ],
+      "type": "object"
+    },
+    "Transform3D": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "rotation": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "Valve": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "type": "string"
+        },
+        "a_eff": {
+          "type": "number"
+        },
+        "b": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "open",
+            "check",
+            "relief"
+          ]
+        },
+        "p_crack": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "a_eff"
+      ],
+      "type": "object"
+    },
+    "VertexRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entity": {
+          "type": "string"
+        },
+        "u": {
+          "type": "number"
+        },
+        "v": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "entity",
+        "u"
+      ],
+      "type": "object"
+    },
+    "Weld": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/EdgeRef"
+        },
+        "b": {
+          "$ref": "#/$defs/EdgeRef"
+        },
+        "chambers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "type": "object"
+    },
+    "WindSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "direction_deg": {
+          "type": "number"
+        },
+        "gust": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "turbulence": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/Design",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated by tools/pneuma/gen_schema.py from pneuma.contracts 1.0rc1; do not edit.",
+  "title": "Pneuma Design"
+}

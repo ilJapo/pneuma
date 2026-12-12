@@ -25,7 +25,7 @@ File della cartella `docs/pneuma/`:
 - `research/` — script usati in pianificazione e riutilizzabili dagli agenti (`verify_formulas.py`, `warp_cpu_bench.py`, `env_probe.sh`).
 - `adr/` e `requests/` — decisioni architetturali e richieste di cambio contratto (all'inizio vuote).
 
-**Convenzione delle sigle:** agenti `A00…A15` · gate `G0…G7` (una cifra) · scene d'oro `G01…G12` (due cifre) · decisioni per te `D1…D9` · domande aperte sui contratti `Q1…Q10` (in fondo a `CONTRACTS.md`) · filoni di ricerca `R1…R7` · casi d'uso `U1…U6` · milestone `M0…M5`.
+**Convenzione delle sigle:** agenti `A00…A15` · gate `G0…G7` (una cifra) · scene d'oro `G01…G12` (due cifre) · decisioni per te `D1…D9` · domande aperte sui contratti `Q1…Q11` (in fondo a `CONTRACTS.md`) · filoni di ricerca `R1…R7` · casi d'uso `U1…U6` · milestone `M0…M5`.
 
 ---
 
@@ -220,7 +220,7 @@ L'app riceve **OSC/MIDI direttamente** (A12, `pneuma_app/live/`): messaggi → c
 |---|---|---|
 | C1 | Unità e assi | SI; solver **Y-up** (come nedo), Design **Z-up** (come Blender e la maggior parte dei CAD): conversione `(x,y,z)→(x,z,−y)` solo ai confini |
 | C2 | Design (schema) | Fabric, Panel, Seam/Weld, Rib, Chamber, Port/Valve/Pump/Leak, Tether, Anchor, Collider, Scenario |
-| C3 | SimModel | array float32/int32 (SoA): rest2d, x0, facce, ordito per faccia, cuciture `(i,j,k)+r`, incidenza camera–faccia con segno, colori VBD |
+| C3 | SimModel | array float32/int32 (SoA): `face_rest2d`/`face_panel` (per faccia, Q1), x0, facce, ordito per faccia, cuciture `(i,j,k)+r`, incidenza camera–faccia con segno, colori VBD |
 | C4 | SolverBackend + PSP | `load/reset/set_controls/step/read/close` + protocollo shared-memory/socket versionato (PSP, trasporto opzionale) |
 | C5 | EnergyTerm | `value`, `grad_scatter`, `vertex_terms(g,H3x3)` + test a differenze finite obbligatorio |
 | C6 | Controlli/telemetria | nomi puntati usabili come canali CHOP (`chamber.<n>.target`, `wind.speed`, …) |

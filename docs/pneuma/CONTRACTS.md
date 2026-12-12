@@ -1,7 +1,7 @@
 # Pneuma — contratti condivisi (CONTRACTS)
 
-> **Versione:** `0.1-draft` → A00 la congela come `1.0` al gate G0.
-> Questo file è la fonte unica per tutto ciò che attraversa il confine fra agenti. Le firme sono **proposte realistiche**, non codice finale: A00 le trasforma in `pneuma/contracts.py` (dataclass/Protocol tipizzati) e può correggerle prima del congelamento.
+> **Versione:** `1.0rc1` (candidata) → diventa `1.0` quando l'utente approva il gate **G0**. Storia: `0.1-draft` (piano) → `1.0rc1` (A00, 2026-12-12).
+> **Fonte di verità del codice: `pneuma/contracts.py`** (dataclass e Protocol tipizzati, solo numpy) e `docs/pneuma/contracts.schema.json` (JSON Schema del `Design`, generato). Questo file ne è la descrizione e la motivazione; se divergono, vale il codice e va corretto questo file. I blocchi di codice qui sotto sono esemplificativi: i campi esatti sono nel codice. Le decisioni sulle domande aperte sono in fondo e in `adr/0001-contracts-v1.md`.
 > Cambiare un contratto dopo G0 richiede: richiesta in `docs/pneuma/requests/`, bump di versione qui, ADR.
 
 Indice: [C1 Unità e assi](#c1-unità-e-assi) · [C2 Design](#c2-design-schema-semplificato) · [C3 SimModel](#c3-simmodel-array-compilati) · [C4 SolverBackend e PSP](#c4-solverbackend-e-psp) · [C5 EnergyTerm](#c5-energyterm) · [C6 Controlli e telemetria](#c6-controlli-e-telemetria) · [C7 Scene d'oro](#c7-scene-doro) · [C8 Tier](#c8-tier-di-qualità) · [C9 Errori, log, determinismo](#c9-errori-log-determinismo-versioni)
@@ -34,6 +34,8 @@ def from_solver(v): return (v[0], -v[2],  v[1])
 ---
 
 ## C2 Design (schema semplificato)
+
+> *rc1:* tutte le dataclass sono `frozen`, le sequenze sono `tuple`, le mappe `dict[id → entità]`. Nel JSON compatto la chiave della mappa fornisce l'`id` (può mancare dentro l'oggetto). Tipi aggiunti (Q3): `EdgeRef` (entità + indice + `kind` `outline|ring|generatrix` + sotto-intervallo `t0..t1`), `VertexRef` (entità + coordinate parametriche `u,v`), `EntityRef` = stringa `"ribs/<id>"`, `Transform3D` (posizione + quaternione `w,x,y,z`), `WindSpec`, `Event`, `Gas`, `Issue`.
 
 Documento **puro Python**, serializzabile in JSON (+ array in `.npz`), senza riferimenti a Blender. Identificatori stringa stabili. Tutti i campi hanno unità SI (C1).
 
@@ -70,6 +72,7 @@ class Rib:                                 # costa/tubo gonfiabile
     radius: list[float]                       # r(s) per punto della spina
     caps: Literal["flat", "dome", "none"] = "dome"
     segments: int | None = None               # segmenti per anello (default dal tier)
+    grain: Literal["axial", "hoop", "bias45"] = "axial"   # Q4: verso dell'ordito sul tubo
 
 @dataclass
 class Seam:                                # cucitura fra due bordi
@@ -80,7 +83,7 @@ class Seam:                                # cucitura fra due bordi
     slip: bool = False                     # cucitura scorrevole (tiranti drop-stitch)
 
 @dataclass
-class Weld: ...                            # linea di saldatura fra due strati: definisce i confini delle camere
+class Weld: id: str; a: EdgeRef; b: EdgeRef; width: float = 0.0; chambers: tuple[str, ...] = ()   # Q2: saldatura fra due strati, confine di camera
 
 @dataclass
 class Chamber:
@@ -135,8 +138,8 @@ Prodotto da A02 (`compile_design(design, tier) → (SimModel, ModelMap)`), consu
 | Campo | Shape / dtype | Significato |
 |---|---|---|
 | `x0`, `v0` | `(N,3)` f32 | posizioni/velocità iniziali **già in Y-up** |
-| `rest2d` | `(N,2)` f32 | coordinate di riposo nel piano del pannello (spazio pattern); **ambiguo sui vertici fusi: vedi Q1** |
-| `panel_id` | `(N,)` i32 | componente (pannello/tubo) del vertice (**vedi Q1**) |
+| `face_rest2d` | `(F,3,2)` f32 | coordinate di riposo dei tre angoli di ogni faccia nel piano del suo pannello (**Q1**: sostituisce `rest2d` per vertice; i vertici delle cuciture conformi sono fusi) |
+| `face_panel` | `(F,)` i32 | componente (pannello/tubo) della faccia, indice in `component_names` (**Q1**: sostituisce `panel_id`) |
 | `mass` | `(N,)` f32 | massa concentrata |
 | `pinned` | `(N,)` bool | vertici bloccati (le pose arrivano da `Controls`) |
 | `faces` | `(F,3)` i32 | triangoli CCW |
@@ -170,7 +173,8 @@ class SolverBackend(Protocol):
     def capabilities(self) -> Caps: ...       # device, max_vertices, supporta: self_collision, aero, hessian, graph_capture…
     def load(self, model: SimModel, cfg: SolverConfig) -> None: ...
     def reset(self, snapshot: StateSnapshot | None = None) -> None: ...
-    def set_controls(self, c: Controls) -> None: ...        # thread-safe, "latest wins"
+    def snapshot(self) -> StateSnapshot: ...                # Q11 (nuovo in rc1): serve a Session.snapshot/restore
+    def set_controls(self, c: Controls) -> None: ...        # thread-safe, "latest wins" per chiave (Q5)
     def step(self, dt: float, substeps: int = 1) -> StepStats: ...   # dt = intervallo totale, diviso in `substeps` (Q9)
     def read(self, out: ReadBuffers) -> None: ...           # copia nei buffer forniti (zero-alloc)
     def solve_equilibrium(self, tol: float, max_iters: int) -> StepStats: ...   # modalità quasi-statica (design/pattern)
@@ -285,19 +289,20 @@ Valori di partenza in `PLAN.md §4.6`; A13 li ricalibra con le misure e li pubbl
 
 ---
 
-## Domande aperte per A00 (da chiudere prima del gate G0)
+## Decisioni di A00 sulle domande aperte (rc1, in attesa di G0)
 
-Emerse scrivendo i brief degli agenti: sono lacune o ambiguità di questa bozza, **non** decisioni prese. A00 le chiude in `adr/0001-contracts-v1.md`; la colonna "Proposta" è un punto di partenza.
+Motivazioni e conseguenze per ogni agente: `adr/0001-contracts-v1.md`. Colonna "Dove": nel codice.
 
-| ID | Domanda | Perché è un problema | Proposta |
-|---|---|---|---|
-| Q1 | **Vertici fusi vs campi per-vertice.** `panel_id (N,)` e `rest2d (N,2)` sono per vertice, ma saldature/cuciture di bordo di camera sono *conformi* (A02: vertici condivisi per chiudere il gas) | un vertice fuso appartiene a più pannelli, con più coordinate di riposo | fondere i vertici e passare a `face_rest2d (F,3,2)` + `face_panel (F,)`, mantenendo `face_dminv`; l'*ease* vive nei lati di riposo per faccia |
-| Q2 | `Weld` è definito solo come `...` | A02 non può compilare le camere da saldatura | `Weld(id, a: EdgeRef, b: EdgeRef, width: float, chambers: tuple[str,...])` |
-| Q3 | Tipi usati ma non definiti: `EdgeRef VertexRef EntityRef BodyRef Transform3D WindSpec Event Gas Issue Caps StateSnapshot Controls` | ogni agente li inventerebbe in modo diverso | definirli in `contracts.py` con esempi JSON |
-| Q4 | `Rib` non ha la direzione del grano | cambia rigidezza assiale/anulare, quindi G05/G06 | `grain: Literal["axial","hoop","bias45"] = "axial"` |
-| Q5 | Contenuto di `Controls` | servono anche pin animati e pose di corpi (U5), non solo valori C6 | `Controls(values: dict[str,float], pin_targets: ndarray\|None, body_transforms: dict[str,Mat4]\|None)`; semantica *latest wins* |
-| Q6 | Codec PSP: `msgpack` non è garantito (nel Python di Blender, per A15, non è una wheel affidabile) | il PSP serve solo a worker isolato/remoto e ad A15 | JSON con prefisso di lunghezza di default, `msgpack` se importabile; la shared memory resta binaria |
-| Q7 | Dove gira `compile_design` | nell'app standalone ci sono tutte le dipendenze; in Blender (A15) no | **in-process nell'app**; con backend remoto o con A15, nel **worker**; `contracts/frames/doc` restano numpy-only per A15; `Design` viaggia come JSON + `.npz` |
-| Q8 | Camere piatte (cuscino a due strati) hanno `V0 ≈ 0`, quindi `n = pV0/RT ≈ 0`; e `hinge_rest` pre-formato vs piatto | gonfiaggio da piatto indefinito; energia di flessione a riposo diversa | gap iniziale minimo (≥ 1 % del lato minimo, `V0 > 1e-9 m³`, altrimenti `E-MESH-0401`); `hinge_rest` pre-formato come default con opzione "piatto" |
-| Q9 | Semantica di `step(dt, substeps)` e colonne di `ReadBuffers.chambers` | `dt` totale o per sotto-passo? ordine delle colonne? | `dt` = intervallo totale, diviso in `substeps`; colonne `("p_gauge","V","n","T","mdot")` come costante in `contracts.py` |
-| Q10 | **API di `Session` e comandi** (A09): quali comandi, schema, eventi | UI (web o nativa), CLI, test e A15 devono parlare con la stessa interfaccia | comandi JSON `{cmd, args}` validati da schema (`load, save, apply_patch, set_controls, run, pause, reset, pick, get_frame, get_design, undo, redo`) + flusso di frame; definito in `contracts.py` da A00 d'intesa con A09 |
+| ID | Decisione | Dove |
+|---|---|---|
+| Q1 | Vertici fusi sulle cuciture/saldature conformi; le coordinate di riposo sono **per faccia**: `face_rest2d (F,3,2)` + `face_panel (F,)`; si mantiene `face_dminv`; l'*ease* sta nei lati di riposo | `SimModel` |
+| Q2 | `Weld(id, a: EdgeRef, b: EdgeRef, width=0.0, chambers=())` | `Weld` |
+| Q3 | Tipi definiti con esempio JSON nei test; `EntityRef` = `"<kind>/<id>"` (kind `panels|ribs|welds`); `BodyRef` = id stringa | `contracts.py`, `tests/pneuma/test_contracts.py` |
+| Q4 | `Rib.grain: "axial" \| "hoop" \| "bias45" = "axial"` | `Rib` |
+| Q5 | `Controls(values, pin_targets, body_transforms)`; **"latest wins" per chiave** (`merged_with`); pose dei corpi come `Transform3D` (non `Mat4`: più compatto e non ambiguo) | `Controls` |
+| Q6 | PSP: JSON con prefisso di lunghezza di default, msgpack se importabile; shared memory binaria; **nessun import di msgpack nel nucleo** | `PSP_VERSION`; codec in A05b |
+| Q7 | `compile_design` gira **in-process nell'app**; con worker/A15 gira nel worker; `contracts/frames/doc` restano numpy-only (verificato da test) | `test_import_hygiene.py` |
+| Q8 | Camere piatte: serve un vuoto iniziale ≥ 1 % del lato minimo e `V0 > 1e-9 m³`, altrimenti `E-MESH-0401`; `hinge_rest` pre-formato di default, opzione "piatto" | codice di errore registrato; logica in A02 |
+| Q9 | `step(dt, substeps)`: `dt` è l'intervallo **totale**; colonne `CHAMBER_COLUMNS = (p_gauge, V, n, T, mdot)`; `mdot` = flusso netto medio dell'ultimo passo (0 dopo load/reset) | `CHAMBER_COLUMNS`, `check_step_time_semantics` |
+| Q10 | Comandi `{cmd, args}` con schema validato: `load save apply_patch set_controls run pause reset pick get_frame get_design undo redo`; `apply_patch` = sottoinsieme di RFC 6902 (`add/replace/remove`) sul JSON del `Design` | `COMMANDS`, `validate_command` |
+| Q11 *(nuova)* | `SolverBackend.snapshot() → StateSnapshot`: senza, `reset(snapshot)` non ha da dove prenderlo | `SolverBackend` |

@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 *.zip
 *.blend1
+.venv/
+.pytest_cache/
+build/

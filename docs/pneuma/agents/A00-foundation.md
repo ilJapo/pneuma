@@ -2,7 +2,7 @@
 
 | Campo | Valore |
 |---|---|
-| Stato | non iniziato |
+| Stato | **completato come proposta, in attesa di G0** (2026-12-12) |
 | Ondata / taglia | 0 / S (≈ 1 sessione) |
 | Dipende da | — |
 | Sblocca | tutti gli altri agenti (gate **G0**, revisione umana) |
@@ -71,4 +71,4 @@ Primi passi: A00.1 (chiudi Q1–Q10), poi A00.2–A00.3. Non implementare fisica
 ## 10. Log (da compilare)
 | Data | Sessione | Cosa è stato fatto | Numeri misurati | Deviazioni / richieste aperte |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-12 | 1 (sessione unica, senza sub-agent; branch `claude/inflatable-structures-modeling-xbbu0f`, non `pneuma/A00-foundation`) | A00.1–A00.9 fatti: Q1–Q11 decise (ADR 0001), `contracts.py`/`frames.py`/`errors.py`, `FakeBackend`, suite di conformità (9 controlli), schema JSON, script, workflow, template. **A00.10 pronto: attende il gate G0** (`G0-review.md`) | 70 test in 0,77 s su Python 3.11.18/3.12.3/3.13.18; Live Nodes 51/51 in 13 s (A00-T2); bootstrap 3,2 s (ambiente non pulito); 7/7 backend difettosi bocciati; import hygiene OK | CI **non eseguita su GitHub**; `--solver/--blender/--system-libs` non provati; Q11 aggiunta (`snapshot()`); `mdot` precisato; riposo per faccia (Q1) da validare con A06/nedo |
